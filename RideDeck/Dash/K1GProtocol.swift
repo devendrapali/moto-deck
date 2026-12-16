@@ -1,0 +1,314 @@
+import Foundation
+import Security
+
+// Swift port of the Tripper dash protocol from the open-source
+// better-dash project (github.com/OpenMotoDash/better-dash, Apache-2.0).
+// Packet names (q3c.*) follow that project so its notes stay useful.
+
+enum DashButton: UInt8 {
+    case right = 0x13
+    case left = 0x14
+    case down = 0x15
+    case click = 0x18
+}
+
+struct DashSegment {
+    var type: UInt8
+    var sub: UInt8
+    var payload: [UInt8]
+    var hex: String          // full segment, uppercase, like the Python code
+}
+
+enum K1G {
+    static let magic: [UInt8] = [0x4B, 0x31, 0x47, 0x20]   // "K1G "
+
+    // Fixed command packets
+    static let requestAuth = "0016000200000000020100054B314720000804000101"       // q3c.e
+    static let authPrefix = "0095000200000000020100054B3147200008000080"          // q3c.d
+    static let navContext = "0016000200000000020100054B31472000052E00011E"        // q3c.q
+    static let emptyLists = "002A000600000000020100054B31472000052F0001000530000100053100010005320001000533000100" // q3c.r
+    static let startNav = "0016000200000000020100054B31472000068000010B"          // q3c.z2
+    static let projectionFrame = "0016000200000000020100054B314720000556000155"   // q3c.g
+    static let projectionStop = "0016000200000000020100054B3147200005560001AA"    // q3c.h
+    static let projectionOff = "0016000200000000020100054B3147200006050001AA"     // q3c.x
+    static let frameDecodedAck = "0016000200000000020100054B314720000611000155"   // q3c.L2
+    static let ackK2 = "0016000200000000020100054B314720000612000155"
+    static let ackR2 = "0016000200000000020100054B314720000680000105"
+    static let ackT2 = "0016000200000000020100054B31472000068000010A"
+    static let ackU2 = "0016000200000000020100054B314720000680000106"
+    static let ackV2 = "0016000200000000020100054B314720000680000107"
+    static let ackS2 = "0016000200000000020100054B314720000680000109"
+    static let ackJ2 = "0016000200000000020100054B314720000680000122"
+
+    /// nil = hostname announce
+    static let initialBurst: [String?] = [
+        "0016000200000000020100054b314720000804000101",
+        nil,
+        "0018000200000000020100054b31472002060600030e3334",
+        "0016000200000000020100054b314720030557000155",
+        "0016000200000000020100054b3147200405560001aa",
+        "0016000200000000020100054b3147200506050001aa",
+        "0016000200000000020100054b3147200605170001aa",
+        "001d000200000000020100054b314720080a020008aa55000000000000",
+        "0044000a00000000020100054b3147200906080001ff060300015506040001a2060f0001aa0601000101054c000113052d00020000051b0001190521000132054d000132",
+    ]
+
+    static let routeCardPrefix = "007E001100000000020100054B314720"
+    static let routeCardSuffix = "050200013C050300013405050002000A050600013005070001300508000430333033055400013005090002004F0546000110050A000155050C000104050B0006303031303030055500012006050001AA060D0001AA"
+
+    static let navUnitKmTenths = 10
+    static let navUnitMeters = 30
+    static let maneuverContinue: UInt8 = 0x0B
+    static let callTail = "0521000132054D000132"
+
+    // MARK: Hex helpers
+
+    static func bytes(_ hex: String) -> [UInt8] {
+        var out: [UInt8] = []
+        out.reserveCapacity(hex.count / 2)
+        var chars = Array(hex.utf8)
+        if chars.count % 2 == 1 { chars.insert(UInt8(ascii: "0"), at: 0) }
+        var i = 0
+        while i + 1 < chars.count {
+            let s = String(decoding: chars[i...(i + 1)], as: UTF8.self)
+            out.append(UInt8(s, radix: 16) ?? 0)
+            i += 2
+        }
+        return out
+    }
+
+    static func hex(_ bytes: [UInt8]) -> String {
+        bytes.map { String(format: "%02X", $0) }.joined()
+    }
+
+    static func hex2(_ value: Int) -> String { String(format: "%02X", value & 0xFF) }
+    static func hex4(_ value: Int) -> String { String(format: "%04X", value & 0xFFFF) }
+
+    static func setLength(_ b: inout [UInt8]) {
+        guard b.count >= 2 else { return }
+        b[0] = UInt8((b.count >> 8) & 0xFF)
+        b[1] = UInt8(b.count & 0xFF)
+    }
+
+    static func magicIndex(_ b: [UInt8]) -> Int? {
+        guard b.count >= 4 else { return nil }
+        for i in 0...(b.count - 4) where b[i] == 0x4B && b[i + 1] == 0x31 && b[i + 2] == 0x47 && b[i + 3] == 0x20 {
+            return i
+        }
+        return nil
+    }
+
+    /// Writes the rolling sequence number right after "K1G " and fixes the length.
+    static func patchSeq(_ pkt: [UInt8], seq: UInt8) -> [UInt8] {
+        var b = pkt
+        if let k = magicIndex(b), k + 4 < b.count { b[k + 4] = seq }
+        setLength(&b)
+        return b
+    }
+
+    // MARK: Packet builders
+
+    static func hostnameAnnounce(_ name: String) -> [UInt8] {
+        let raw = Array(name.utf8.prefix(200))
+        var b = bytes("0021000200000000020100054b314720")
+        b += [0x01, 0x06, 0x0B, 0x00, UInt8(raw.count + 1)]
+        b += raw
+        b.append(0x00)
+        setLength(&b)
+        return b
+    }
+
+    static func routeCard(title: String, projectionOn: Bool) -> [UInt8] {
+        let rt = Array(title.utf8.prefix(60)) + [0x00]
+        var b = bytes(routeCardPrefix)
+        b.append(0x00)                              // seq (patched on send)
+        b += [0x05, 0x01, UInt8((rt.count >> 8) & 0xFF), UInt8(rt.count & 0xFF)]
+        b += rt
+        b += bytes(routeCardSuffix)
+        // projection flag: byte after the LAST 06 05 00 01
+        if b.count >= 5 {
+            var i = b.count - 5
+            while i >= 0 {
+                if b[i] == 0x06 && b[i + 1] == 0x05 && b[i + 2] == 0x00 && b[i + 3] == 0x01 {
+                    b[i + 4] = projectionOn ? 0x55 : 0xAA
+                    break
+                }
+                i -= 1
+            }
+        }
+        setLength(&b)
+        return b
+    }
+
+    /// The unit is appended as decimal digits in the stock app, so 30 → byte 0x30.
+    private static func unitByte(_ unit: Int) -> String {
+        String(unit)
+    }
+
+    /// Splits metres into the (value, unit) pair the dash expects.
+    static func distanceFields(_ meters: Double) -> (Int, Int) {
+        if meters < 1000 { return (Int(max(0, meters).rounded()), navUnitMeters) }
+        return (min(65_535, Int((meters / 100).rounded())), navUnitKmTenths)
+    }
+
+    static func activeNav(maneuver: UInt8, primaryMeters: Double, totalMeters: Double,
+                          projectionOn: Bool = true) -> [UInt8] {
+        let (pVal, pUnit) = distanceFields(primaryMeters)
+        let (tVal, tUnit) = distanceFields(totalMeters)
+        let tlvs = [
+            "05020001" + hex2(Int(maneuver)),
+            "05040002" + hex4(pVal),
+            "05060001" + unitByte(pUnit),
+            "05090002" + hex4(tVal),
+            "05460001" + unitByte(tUnit),
+            "050A0001" + "55",                          // decimal separator "."
+            "06050001" + (projectionOn ? "55" : "AA"),
+            "060D0001" + "AA",                          // decimal formatting off
+        ]
+        let inner = hex4(tlvs.count + 1) + "00000000020100054B31472000" + tlvs.joined()
+        var b = bytes("0000" + inner)
+        setLength(&b)
+        return b
+    }
+
+    private static func musicTLV(_ ratio: Double) -> String {
+        if ratio <= 0 { return "054C000110" }
+        let idx = min(9, max(0, Int(ratio * 10)))
+        return "054C0001" + hex2(0x11 + idx)
+    }
+
+    private static func alarmTLV(_ ratio: Double) -> String {
+        if ratio <= 0 { return "051B000110" }
+        let idx = min(9, max(0, Int(ratio * 10)))
+        return "051B0001" + hex2(0x11 + idx)
+    }
+
+    /// 1 Hz status heartbeat (REForeGroundService.d)
+    static func heartbeat(tempC: Int = 1, cellSignal: Int = 255, batteryPercent: Int,
+                          gpsOn: Bool = true, charging: Bool = false, navDistance: Int = 0) -> [UInt8] {
+        let inner = "0044000A00000000020100054B31472000"
+            + "06080001" + hex2(cellSignal)
+            + "06100001" + hex2(tempC + 40)
+            + "06030001" + (gpsOn ? "55" : "AA")
+            + "06040001" + hex2(batteryPercent + 100)
+            + "060F0001" + (charging ? "55" : "AA")
+            + musicTLV(0.6)
+            + "052D0002" + hex4(navDistance)
+            + alarmTLV(0.5)
+            + callTail
+        var b = bytes(inner)
+        setLength(&b)
+        return b
+    }
+
+    /// 1 Hz metadata packet (REForeGroundService.e)
+    static func metadata(cellSignal: Int = 255, navDistance: Int = 0) -> [UInt8] {
+        let inner = "0030000600000000020100054B31472000"
+            + "06080001" + hex2(cellSignal)
+            + musicTLV(0.6)
+            + "052D0002" + hex4(navDistance)
+            + alarmTLV(0.5)
+            + callTail
+        var b = bytes(inner)
+        setLength(&b)
+        return b
+    }
+
+    static func buttonAck(_ button: UInt8) -> [UInt8] {
+        bytes("0016000200000000020100054B3147200006800001" + hex2(Int(button)))
+    }
+
+    static func sessionKeyPacket(ciphertext: [UInt8]) -> [UInt8] {
+        bytes(authPrefix) + ciphertext
+    }
+
+    // MARK: Parsing dash → phone packets
+
+    static func segments(_ data: [UInt8]) -> [DashSegment] {
+        guard data.count >= 8 else { return [] }
+        let count = Int(data[2]) << 8 | Int(data[3])
+        var off = 8
+        var out: [DashSegment] = []
+        for _ in 0..<count {
+            guard off + 4 <= data.count else { break }
+            let t = data[off], s = data[off + 1]
+            let len = Int(data[off + 2]) << 8 | Int(data[off + 3])
+            off += 4
+            let end = min(data.count, off + len)
+            let payload = Array(data[off..<end])
+            off = end
+            out.append(DashSegment(type: t, sub: s, payload: payload,
+                                   hex: hex([t, s, UInt8((len >> 8) & 0xFF), UInt8(len & 0xFF)] + payload)))
+        }
+        return out
+    }
+
+    // MARK: RSA session key
+
+    /// RSA/PKCS#1 v1.5 encrypt (ssid ‖ aesKey) with the dash's public key.
+    static func encryptSessionKey(ssid: String, modulusHex: String, exponentHex: String,
+                                  aesKey: [UInt8]) throws -> [UInt8] {
+        var modulus = bytes(modulusHex)
+        while modulus.count > 1 && modulus[0] == 0 { modulus.removeFirst() }
+        let exponent = bytes(exponentHex)
+
+        func derLength(_ n: Int) -> [UInt8] {
+            if n < 128 { return [UInt8(n)] }
+            var lenBytes: [UInt8] = []
+            var v = n
+            while v > 0 { lenBytes.insert(UInt8(v & 0xFF), at: 0); v >>= 8 }
+            return [0x80 | UInt8(lenBytes.count)] + lenBytes
+        }
+        func derInteger(_ raw: [UInt8]) -> [UInt8] {
+            var b = raw
+            while b.count > 1 && b[0] == 0 { b.removeFirst() }
+            if let first = b.first, first & 0x80 != 0 { b.insert(0, at: 0) }
+            return [0x02] + derLength(b.count) + b
+        }
+        let body = derInteger(modulus) + derInteger(exponent)
+        let der = [0x30] + derLength(body.count) + body
+
+        let attrs: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeyClass as String: kSecAttrKeyClassPublic,
+            kSecAttrKeySizeInBits as String: modulus.count * 8,
+        ]
+        var error: Unmanaged<CFError>?
+        guard let key = SecKeyCreateWithData(Data(der) as CFData, attrs as CFDictionary, &error) else {
+            throw error?.takeRetainedValue() ?? NSError(domain: "RSA", code: 1)
+        }
+        let payload = Data(Array(ssid.utf8) + aesKey)
+        guard let encrypted = SecKeyCreateEncryptedData(key, .rsaEncryptionPKCS1, payload as CFData, &error) else {
+            throw error?.takeRetainedValue() ?? NSError(domain: "RSA", code: 2)
+        }
+        return [UInt8](encrypted as Data)
+    }
+
+    static func randomKey(_ count: Int = 32) -> [UInt8] {
+        var key = [UInt8](repeating: 0, count: count)
+        _ = SecRandomCopyBytes(kSecRandomDefault, count, &key)
+        return key
+    }
+
+    // MARK: Self-test against bytes produced by the original Python code
+
+    static func selfTest() -> [String] {
+        func check(_ name: String, _ got: [UInt8], _ expected: String) -> String {
+            hex(got) == expected ? "PASS \(name)" : "FAIL \(name)\n  got      \(hex(got))\n  expected \(expected)"
+        }
+        return [
+            check("route card", routeCard(title: "Kathmandu", projectionOn: true),
+                  "0074001100000000020100054B314720000501000A4B6174686D616E647500050200013C050300013405050002000A050600013005070001300508000430333033055400013005090002004F0546000110050A000155050C000104050B000630303130303005550001200605000155060D0001AA"),
+            check("hostname", hostnameAnnounce("iPhone"),
+                  "001C000200000000020100054B31472001060B00076950686F6E6500"),
+            check("nav info", activeNav(maneuver: 0x0B, primaryMeters: 350, totalMeters: 12_300),
+                  "003B000900000000020100054B31472000050200010B05040002015E050600013005090002007B0546000110050A0001550605000155060D0001AA"),
+            check("heartbeat", heartbeat(batteryPercent: 80),
+                  "0044000A00000000020100054B3147200006080001FF0610000129060300015506040001B4060F0001AA054C000117052D00020000051B0001160521000132054D000132"),
+            check("metadata", metadata(),
+                  "0030000600000000020100054B3147200006080001FF054C000117052D00020000051B0001160521000132054D000132"),
+            check("sequence", patchSeq(bytes(projectionFrame), seq: 7),
+                  "0016000200000000020100054B314720070556000155"),
+        ]
+    }
+}

@@ -1,0 +1,113 @@
+import Foundation
+import Security
+
+/// Keys used with @AppStorage in views and read directly by services.
+enum SettingsKey {
+    static let currency = "currency"
+    static let travelMode = "travelMode"
+    static let voiceGuidance = "voiceGuidance"
+    static let autoOdometer = "autoOdometer"
+    static let walletLock = "walletLock"
+    static let dashSSID = "dashSSID"
+    static let dashIP = "dashIP"
+    static let dashMode = "dashMode"            // "auto", "broadcast", "unicast"
+    static let dashFPS = "dashFPS"
+    static let dashSafeInset = "dashSafeInset"
+    static let dashReplyCommands = "dashReplyCommands"
+    static let dashHostname = "dashHostname"
+    static let dashAutoConnect = "dashAutoConnect"
+    static let dashTiles = "dashboardTiles"
+    static let googleKeyName = "googleMapsApiKey"
+}
+
+enum AppSettings {
+    private static var d: UserDefaults { .standard }
+
+    static var currency: String { d.string(forKey: SettingsKey.currency) ?? "Rs" }
+    static var travelMode: String { d.string(forKey: SettingsKey.travelMode) ?? "TWO_WHEELER" }
+    static var voiceGuidance: Bool { d.object(forKey: SettingsKey.voiceGuidance) as? Bool ?? true }
+    static var autoOdometer: Bool { d.object(forKey: SettingsKey.autoOdometer) as? Bool ?? true }
+
+    static var dashSSID: String { d.string(forKey: SettingsKey.dashSSID) ?? "" }
+    static var dashIP: String {
+        let v = d.string(forKey: SettingsKey.dashIP) ?? ""
+        return v.isEmpty ? "192.168.1.1" : v
+    }
+    static var dashMode: String { d.string(forKey: SettingsKey.dashMode) ?? "auto" }
+    static var dashFPS: Int {
+        let v = d.integer(forKey: SettingsKey.dashFPS)
+        return v == 0 ? 4 : min(max(v, 2), 12)
+    }
+    static var dashSafeInset: Double { d.object(forKey: SettingsKey.dashSafeInset) as? Double ?? 14 }
+    static var dashReplyCommands: Bool { d.bool(forKey: SettingsKey.dashReplyCommands) }
+    static var dashHostname: String {
+        let v = d.string(forKey: SettingsKey.dashHostname) ?? ""
+        return v.isEmpty ? "iPhone" : v
+    }
+
+    static var googleApiKey: String {
+        get { Keychain.get(SettingsKey.googleKeyName) ?? "" }
+        set { Keychain.set(newValue, for: SettingsKey.googleKeyName) }
+    }
+}
+
+enum Keychain {
+    static func set(_ value: String, for key: String) {
+        let base: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key,
+        ]
+        SecItemDelete(base as CFDictionary)
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var add = base
+        add[kSecValueData as String] = Data(trimmed.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
+    static func get(_ key: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
+              let data = out as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}
+
+// MARK: - Formatting helpers
+
+enum Fmt {
+    static func money(_ value: Double) -> String {
+        "\(AppSettings.currency) " + value.formatted(.number.precision(.fractionLength(0...2)))
+    }
+
+    static func km(_ km: Double, digits: Int = 1) -> String {
+        km.formatted(.number.precision(.fractionLength(0...digits))) + " km"
+    }
+
+    /// "350 m" below 1 km, "2.4 km" above.
+    static func distance(_ meters: Double) -> String {
+        if meters < 1000 {
+            let rounded = meters < 100 ? (meters / 10).rounded() * 10 : (meters / 50).rounded() * 50
+            return "\(Int(max(0, rounded))) m"
+        }
+        return String(format: "%.1f km", meters / 1000)
+    }
+
+    static func duration(_ seconds: Double) -> String {
+        let s = Int(max(0, seconds))
+        let h = s / 3600, m = (s % 3600) / 60
+        if h > 0 { return "\(h)h \(m)m" }
+        return "\(m)m \(s % 60)s"
+    }
+
+    static func clock(_ date: Date) -> String {
+        date.formatted(date: .omitted, time: .shortened)
+    }
+}

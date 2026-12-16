@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>audio</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>RideDeck uses your location to record rides, give turn-by-turn directions and send your position in an SOS.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>RideDeck keeps recording your ride and guiding you while the phone is locked.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>RideDeck talks to your Royal Enfield Tripper dash over its Wi-Fi.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan your licence, bluebook and insurance into the document wallet.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlock your document wallet.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>comgooglemaps</string>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>

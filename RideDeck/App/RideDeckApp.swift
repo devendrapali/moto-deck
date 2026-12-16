@@ -1,0 +1,123 @@
+import SwiftUI
+import SwiftData
+
+@main
+struct RideDeckApp: App {
+    @StateObject private var model = AppModel()
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environmentObject(model)
+                .environmentObject(model.recorder)
+                .environmentObject(model.nav)
+                .environmentObject(model.dash)
+                .environmentObject(LocationService.shared)
+                .environmentObject(DashLog.shared)
+                .preferredColorScheme(.dark)
+                .tint(.orange)
+        }
+        .modelContainer(for: AppSchema.models)
+    }
+}
+
+struct RootView: View {
+    @Environment(\.modelContext) private var context
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var dash: DashController
+    @Query private var bikes: [Bike]
+    @Query(sort: \DashImage.createdAt) private var dashImages: [DashImage]
+
+    var body: some View {
+        TabView(selection: $model.selectedTab) {
+            DashboardView()
+                .tabItem { Label("Home", systemImage: "gauge.with.dots.needle.67percent") }
+                .tag(0)
+            RideTabView()
+                .tabItem { Label("Ride", systemImage: "location.north.line") }
+                .tag(1)
+            GarageView()
+                .tabItem { Label("Garage", systemImage: "wrench.and.screwdriver") }
+                .tag(2)
+            TripsView()
+                .tabItem { Label("Trips", systemImage: "map") }
+                .tag(3)
+            MoreView()
+                .tabItem { Label("More", systemImage: "ellipsis.circle") }
+                .tag(4)
+        }
+        .task { bootstrap() }
+        .onChange(of: dashImages.map(\.caption)) { _, _ in pushImages() }
+    }
+
+    private func bootstrap() {
+        if bikes.isEmpty {
+            context.insert(Bike())
+            for item in MaintenanceItem.defaults(odometer: 0) {
+                context.insert(item)
+                NotificationService.scheduleMaintenance(item)
+            }
+            try? context.save()
+        }
+        NotificationService.requestPermission()
+        LocationService.shared.requestPermission()
+        pushImages()
+    }
+
+    private func pushImages() {
+        dash.setImages(dashImages.compactMap { image in
+            image.imageData.map { ($0, image.caption) }
+        })
+    }
+}
+
+struct MoreView: View {
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    NavigationLink { DashView() } label: {
+                        Label("Himalayan dash", systemImage: "dot.radiowaves.left.and.right")
+                    }
+                    NavigationLink { WalletView() } label: {
+                        Label("Document wallet", systemImage: "wallet.pass")
+                    }
+                    NavigationLink { SOSView() } label: {
+                        Label("Emergency SOS", systemImage: "sos")
+                    }
+                    NavigationLink { RideHistoryView() } label: {
+                        Label("Ride history", systemImage: "clock.arrow.circlepath")
+                    }
+                }
+                Section {
+                    NavigationLink { SettingsView() } label: {
+                        Label("Settings", systemImage: "gearshape")
+                    }
+                    NavigationLink { AboutView() } label: {
+                        Label("About & licences", systemImage: "info.circle")
+                    }
+                }
+            }
+            .navigationTitle("More")
+        }
+    }
+}
+
+struct AboutView: View {
+    var body: some View {
+        List {
+            Section {
+                Text("RideDeck is a personal companion app for your Royal Enfield. It is not made by, or affiliated with, Royal Enfield.")
+            }
+            Section("Dash connection") {
+                Text("The Tripper dash connection is a Swift port of better-dash by Norbert Feron and contributors (github.com/OpenMotoDash/better-dash), licensed under the Apache License 2.0. The protocol was reverse-engineered by that project; use it at your own risk and never rely on it for safety.")
+                    .font(.footnote)
+            }
+            Section("Navigation") {
+                Text("Routes and turn instructions come from Google's Routes API using your own API key. Phone-only navigation opens the Google Maps app.")
+                    .font(.footnote)
+            }
+        }
+        .navigationTitle("About")
+    }
+}

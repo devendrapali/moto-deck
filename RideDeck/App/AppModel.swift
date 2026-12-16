@@ -1,0 +1,169 @@
+import Foundation
+import SwiftData
+import ActivityKit
+import CoreLocation
+import Combine
+
+/// Ties ride recording, navigation, the dash and the Live Activity together.
+final class AppModel: ObservableObject {
+    let recorder = RideRecorder()
+    let nav = NavigationEngine()
+    let dash = DashController()
+    private let live = LiveActivityManager()
+
+    @Published var selectedTab = 0
+    @Published var activeStops: [String] = []
+    @Published var startError: String?
+    @Published var isStarting = false
+
+    private var timer: Timer?
+
+    init() {
+        nav.onRouteChanged = { [weak self] route in
+            self?.dash.setRoute(route?.points ?? [])
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.tick()
+        }
+    }
+
+    var isRiding: Bool { recorder.isRecording }
+
+    // MARK: Ride lifecycle
+
+    @MainActor
+    func startRide(stops: [String], navigate: Bool, connectDash: Bool) async {
+        startError = nil
+        isStarting = true
+        defer { isStarting = false }
+        let cleanStops = stops.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        activeStops = cleanStops
+
+        if !recorder.isRecording {
+            recorder.start()
+            live.start(name: cleanStops.last.map { "To \($0)" } ?? "Ride", startDate: recorder.startDate ?? Date())
+        }
+        if navigate && !cleanStops.isEmpty {
+            do {
+                try await nav.start(stops: cleanStops)
+                dash.screen = .navigation
+            } catch {
+                startError = error.localizedDescription
+            }
+        }
+        if connectDash && !dash.isActive {
+            dash.connect(routeTitle: cleanStops.last ?? "RideDeck")
+        }
+    }
+
+    @MainActor
+    func navigate(to stops: [String]) async {
+        startError = nil
+        let cleanStops = stops.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !cleanStops.isEmpty else { return }
+        activeStops = cleanStops
+        do {
+            try await nav.start(stops: cleanStops)
+            dash.screen = .navigation
+        } catch {
+            startError = error.localizedDescription
+        }
+    }
+
+    func stopNavigation() {
+        nav.stop()
+        activeStops = []
+    }
+
+    /// Ends the ride and saves it. Returns the saved ride.
+    @discardableResult
+    func stopRide(context: ModelContext, bike: Bike?, maintenance: [MaintenanceItem]) -> Ride? {
+        let destination = activeStops.last ?? ""
+        nav.stop()
+        dash.disconnect()
+        live.end()
+        activeStops = []
+        guard let draft = recorder.finish(destination: destination) else { return nil }
+        guard draft.distanceMeters > 50 else { return nil }   // ignore accidental starts
+
+        let ride = Ride(title: Self.title(for: draft), startDate: draft.startDate, endDate: draft.endDate,
+                        distanceMeters: draft.distanceMeters, movingSeconds: draft.movingSeconds,
+                        maxSpeedKmh: draft.maxSpeedKmh, elevationGainMeters: draft.elevationGain,
+                        destination: draft.destination, track: draft.points)
+        context.insert(ride)
+        if let bike, AppSettings.autoOdometer {
+            bike.odometerKm += draft.distanceMeters / 1000
+            NotificationService.checkKmReminders(items: maintenance, odometer: bike.odometerKm)
+        }
+        try? context.save()
+        return ride
+    }
+
+    private static func title(for draft: RideDraft) -> String {
+        if !draft.destination.isEmpty { return "Ride to \(draft.destination)" }
+        let hour = Calendar.current.component(.hour, from: draft.startDate)
+        switch hour {
+        case 5..<12: return "Morning ride"
+        case 12..<17: return "Afternoon ride"
+        case 17..<21: return "Evening ride"
+        default: return "Night ride"
+        }
+    }
+
+    // MARK: 1 Hz updates for dash + lock screen
+
+    private func tick() {
+        guard recorder.isRecording || nav.isActive || dash.isActive else { return }
+        let seconds = recorder.startDate.map { Date().timeIntervalSince($0) } ?? 0
+        let snapshot = nav.snapshot
+        let location = LocationService.shared.lastLocation
+        dash.update(speedKmh: recorder.isRecording ? recorder.currentSpeedKmh : max(0, (location?.speed ?? 0) * 3.6),
+                    tripKm: recorder.distanceMeters / 1000, rideSeconds: seconds,
+                    averageKmh: recorder.averageSpeedKmh, nav: snapshot,
+                    location: location?.coordinate,
+                    course: recorder.lastCourse >= 0 ? recorder.lastCourse : (location?.course ?? -1))
+
+        if recorder.isRecording {
+            live.update(RideActivityAttributes.ContentState(
+                speedKmh: recorder.currentSpeedKmh,
+                distanceKm: recorder.distanceMeters / 1000,
+                nextTurnText: snapshot.map { $0.arrived ? "Arrived" : $0.instruction },
+                nextTurnDistanceText: snapshot.map { Fmt.distance($0.distanceToTurn) },
+                maneuverSymbol: snapshot?.maneuver.sfSymbol,
+                dashConnected: dash.isConnected))
+        }
+    }
+}
+
+final class LiveActivityManager {
+    private var activity: Activity<RideActivityAttributes>?
+    private var lastUpdate = Date.distantPast
+    private var lastState: RideActivityAttributes.ContentState?
+
+    func start(name: String, startDate: Date) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let attributes = RideActivityAttributes(rideName: name, startDate: startDate)
+        let state = RideActivityAttributes.ContentState(speedKmh: 0, distanceKm: 0, nextTurnText: nil,
+                                                        nextTurnDistanceText: nil, maneuverSymbol: nil,
+                                                        dashConnected: false)
+        activity = try? Activity.request(attributes: attributes,
+                                         content: ActivityContent(state: state, staleDate: nil),
+                                         pushType: nil)
+    }
+
+    func update(_ state: RideActivityAttributes.ContentState) {
+        guard let activity else { return }
+        let turnChanged = state.nextTurnText != lastState?.nextTurnText
+        guard turnChanged || Date().timeIntervalSince(lastUpdate) >= 3 else { return }
+        lastUpdate = Date()
+        lastState = state
+        Task { await activity.update(ActivityContent(state: state, staleDate: nil)) }
+    }
+
+    func end() {
+        guard let activity else { return }
+        self.activity = nil
+        lastState = nil
+        Task { await activity.end(nil, dismissalPolicy: .immediate) }
+    }
+}

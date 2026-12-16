@@ -1,0 +1,90 @@
+import SwiftUI
+import CoreLocation
+import UIKit
+
+struct SettingsView: View {
+    @AppStorage(SettingsKey.currency) private var currency = "Rs"
+    @AppStorage(SettingsKey.travelMode) private var travelMode = "TWO_WHEELER"
+    @AppStorage(SettingsKey.voiceGuidance) private var voice = true
+    @AppStorage(SettingsKey.autoOdometer) private var autoOdometer = true
+    @AppStorage(SettingsKey.walletLock) private var walletLock = false
+    @EnvironmentObject private var location: LocationService
+
+    @State private var apiKey = AppSettings.googleApiKey
+    @State private var keyStatus: String?
+    @State private var testing = false
+
+    var body: some View {
+        Form {
+            Section {
+                SecureField("Google Maps API key", text: $apiKey)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onSubmit { AppSettings.googleApiKey = apiKey }
+                Button {
+                    Task { await testKey() }
+                } label: {
+                    HStack {
+                        Text("Save and test key")
+                        if testing { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(apiKey.isEmpty || testing)
+                if let keyStatus {
+                    Text(keyStatus).font(.footnote).foregroundStyle(keyStatus.hasPrefix("✓") ? .green : .red)
+                }
+                Picker("Route type", selection: $travelMode) {
+                    Text("Two-wheeler").tag("TWO_WHEELER")
+                    Text("Car (driving)").tag("DRIVE")
+                }
+                Toggle("Spoken directions", isOn: $voice)
+            } header: {
+                Text("Google navigation")
+            } footer: {
+                Text("In Google Cloud Console: create a project, enable \"Routes API\", create an API key and (recommended) restrict it to iOS apps with this app's bundle ID. Two-wheeler routing falls back to car routing where Google doesn't offer it. The key is stored in the iPhone Keychain.")
+            }
+
+            Section("Riding") {
+                Toggle("Add ride distance to odometer", isOn: $autoOdometer)
+                LabeledContent("Location access", value: locationText)
+                if location.authorization == .denied {
+                    Button("Open iPhone Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                }
+            }
+
+            Section("General") {
+                TextField("Currency symbol", text: $currency)
+                Toggle("Lock wallet with Face ID", isOn: $walletLock)
+                Button("Allow notifications") { NotificationService.requestPermission() }
+            }
+        }
+        .navigationTitle("Settings")
+        .onDisappear { AppSettings.googleApiKey = apiKey }
+    }
+
+    private var locationText: String {
+        switch location.authorization {
+        case .authorizedAlways: return "Always"
+        case .authorizedWhenInUse: return "While using (OK)"
+        case .denied, .restricted: return "Denied"
+        default: return "Not asked yet"
+        }
+    }
+
+    @MainActor
+    private func testKey() async {
+        AppSettings.googleApiKey = apiKey
+        testing = true
+        defer { testing = false }
+        // A tiny Kathmandu → Bhaktapur request to check the key works.
+        let origin = CLLocationCoordinate2D(latitude: 27.7172, longitude: 85.3240)
+        do {
+            let route = try await RoutesAPI.computeRoute(from: origin, stops: ["27.6710, 85.4298"])
+            keyStatus = "✓ Key works – test route \(Fmt.km(route.distanceMeters / 1000)) with \(route.steps.count) steps (\(route.travelMode == "TWO_WHEELER" ? "two-wheeler" : "car") routing)."
+        } catch {
+            keyStatus = error.localizedDescription
+        }
+    }
+}

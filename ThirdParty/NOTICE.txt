@@ -1,0 +1,13 @@
+RideDeck – third-party notices
+
+The Tripper dash protocol code in RideDeck/Dash/ (K1GProtocol.swift,
+DashLink.swift, DashVideo.swift) is a Swift port of parts of
+"better-dash" (https://github.com/OpenMotoDash/better-dash),
+Copyright Norbert Feron and contributors, licensed under the
+Apache License, Version 2.0 (see better-dash-LICENSE.txt).
+
+Changes: rewritten in Swift for iOS; uses Apple VideoToolbox instead of
+ffmpeg/x264; adds automatic broadcast→direct fallback for iOS networking.
+
+better-dash is reverse-engineered, hobbyist work and is not affiliated with
+Royal Enfield. Neither is RideDeck.
