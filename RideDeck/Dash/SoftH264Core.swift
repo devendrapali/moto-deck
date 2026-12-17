@@ -124,36 +124,68 @@ final class SoftH264Core {
     /// Loads a 32-bit BGRA picture (width × height) and converts it to
     /// YUV 4:2:0 (BT.601, video range), replicating the edges into the padding.
     func loadBGRA(_ base: UnsafePointer<UInt8>, bytesPerRow: Int) {
-        let w = width, h = height, ls = lumaStride, cs = chromaStride
-        srcY.withUnsafeMutableBufferPointer { Y in
-            srcU.withUnsafeMutableBufferPointer { U in
-                srcV.withUnsafeMutableBufferPointer { V in
-                    var y = 0
-                    while y < h {
-                        var x = 0
-                        while x < w {
-                            var sr = 0, sg = 0, sb = 0
-                            for dy in 0..<2 {
-                                let row = base + (y + dy) * bytesPerRow
-                                for dx in 0..<2 {
-                                    let p = row + (x + dx) * 4
-                                    let b = Int(p[0]), g = Int(p[1]), r = Int(p[2])
-                                    Y[(y + dy) * ls + x + dx] = UInt8(((66 * r + 129 * g + 25 * b + 128) >> 8) + 16)
-                                    sr += r; sg += g; sb += b
-                                }
-                            }
-                            let r = (sr + 2) >> 2, g = (sg + 2) >> 2, b = (sb + 2) >> 2
-                            let ci = (y >> 1) * cs + (x >> 1)
-                            U[ci] = UInt8(max(0, min(255, ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128)))
-                            V[ci] = UInt8(max(0, min(255, ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128)))
-                            x += 2
-                        }
-                        y += 2
-                    }
+        let w: Int = width, h: Int = height, ls: Int = lumaStride, cs: Int = chromaStride
+        srcY.withUnsafeMutableBufferPointer { (Y: inout UnsafeMutableBufferPointer<UInt8>) -> Void in
+            srcU.withUnsafeMutableBufferPointer { (U: inout UnsafeMutableBufferPointer<UInt8>) -> Void in
+                srcV.withUnsafeMutableBufferPointer { (V: inout UnsafeMutableBufferPointer<UInt8>) -> Void in
+                    Self.convertBGRA(base, bytesPerRow: bytesPerRow, width: w, height: h,
+                                     lumaStride: ls, chromaStride: cs, y: Y, u: U, v: V)
                 }
             }
         }
         padEdges()
+    }
+
+    /// BT.601 video-range luma from one pixel.
+    @inline(__always)
+    private static func luma(_ r: Int, _ g: Int, _ b: Int) -> UInt8 {
+        let r66: Int = 66 * r
+        let g129: Int = 129 * g
+        let b25: Int = 25 * b
+        let sum: Int = r66 + g129 + b25 + 128
+        return UInt8((sum >> 8) + 16)
+    }
+
+    /// BT.601 video-range chroma (Cb for coefficients -38/-74/112, Cr for 112/-94/-18).
+    @inline(__always)
+    private static func chroma(_ r: Int, _ g: Int, _ b: Int, _ kr: Int, _ kg: Int, _ kb: Int) -> UInt8 {
+        let sum: Int = kr * r + kg * g + kb * b + 128
+        let value: Int = (sum >> 8) + 128
+        return UInt8(Swift.max(0, Swift.min(255, value)))
+    }
+
+    private static func convertBGRA(_ base: UnsafePointer<UInt8>, bytesPerRow: Int, width w: Int, height h: Int,
+                                    lumaStride ls: Int, chromaStride cs: Int,
+                                    y Y: UnsafeMutableBufferPointer<UInt8>,
+                                    u U: UnsafeMutableBufferPointer<UInt8>,
+                                    v V: UnsafeMutableBufferPointer<UInt8>) {
+        var y: Int = 0
+        while y < h {
+            var x: Int = 0
+            while x < w {
+                var sr: Int = 0, sg: Int = 0, sb: Int = 0
+                for dy in 0..<2 {
+                    let row: UnsafePointer<UInt8> = base + (y + dy) * bytesPerRow
+                    for dx in 0..<2 {
+                        let p: UnsafePointer<UInt8> = row + (x + dx) * 4
+                        let b: Int = Int(p[0])
+                        let g: Int = Int(p[1])
+                        let r: Int = Int(p[2])
+                        let yi: Int = (y + dy) * ls + x + dx
+                        Y[yi] = luma(r, g, b)
+                        sr += r; sg += g; sb += b
+                    }
+                }
+                let r: Int = (sr + 2) >> 2
+                let g: Int = (sg + 2) >> 2
+                let b: Int = (sb + 2) >> 2
+                let ci: Int = (y >> 1) * cs + (x >> 1)
+                U[ci] = chroma(r, g, b, -38, -74, 112)
+                V[ci] = chroma(r, g, b, 112, -94, -18)
+                x += 2
+            }
+            y += 2
+        }
     }
 
     /// Copies the last real column/row into the macroblock padding.
