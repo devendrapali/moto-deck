@@ -41,7 +41,7 @@ struct SettingsView: View {
             } header: {
                 Text("Google navigation")
             } footer: {
-                Text("In Google Cloud Console: create a project, enable \"Routes API\", create an API key and (recommended) restrict it to iOS apps with this app's bundle ID. Two-wheeler routing falls back to car routing where Google doesn't offer it. The key is stored in the iPhone Keychain.")
+                Text("In Google Cloud Console: create a project and enable \"Routes API\", \"Maps SDK for iOS\" (the map), \"Map Tiles API\" (the dash map), \"Places API (New)\" (search) and \"Geocoding API\" (names for dropped pins). Create an API key and (recommended) restrict it to iOS apps with this app's bundle ID. Two-wheeler routing falls back to car routing where Google doesn't offer it. The key is stored in the iPhone Keychain; after changing an existing key, restart the app.")
             }
 
             Section("Riding") {
@@ -76,6 +76,7 @@ struct SettingsView: View {
     @MainActor
     private func testKey() async {
         AppSettings.googleApiKey = apiKey
+        MapsSDK.configureIfPossible()
         testing = true
         defer { testing = false }
         // A tiny Kathmandu → Bhaktapur request to check the key works.

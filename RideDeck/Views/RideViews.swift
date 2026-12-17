@@ -28,100 +28,9 @@ struct RideTabView: View {
 // MARK: - Start
 
 struct StartRideView: View {
-    @EnvironmentObject private var model: AppModel
-    @Query(sort: \Trip.plannedDate, order: .reverse) private var trips: [Trip]
-    @State private var stops: [String] = [""]
-    @State private var useNav = true
-    @State private var useDash = true
-    @AppStorage(SettingsKey.dashSSID) private var dashSSID = ""
-
-    private var hasDestination: Bool { stops.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty } }
-
-    /// Bounds-checked binding so deleting rows can't crash the text fields.
-    private func stopBinding(_ i: Int) -> Binding<String> {
-        Binding(get: { i < stops.count ? stops[i] : "" },
-                set: { if i < stops.count { stops[i] = $0 } })
-    }
-
     var body: some View {
-        Form {
-            Section {
-                ForEach(stops.indices, id: \.self) { i in
-                    HStack {
-                        Image(systemName: i == stops.count - 1 ? "mappin.circle.fill" : "circle.fill")
-                            .foregroundStyle(i == stops.count - 1 ? .red : .orange)
-                            .font(i == stops.count - 1 ? .body : .caption)
-                        TextField(i == stops.count - 1 ? "Destination (place or address)" : "Stop \(i + 1)", text: stopBinding(i))
-                            .textInputAutocapitalization(.words)
-                    }
-                }
-                .onDelete { idx in
-                    stops.remove(atOffsets: idx)
-                    if stops.isEmpty { stops = [""] }
-                }
-                Button {
-                    stops.insert("", at: max(0, stops.count - 1))
-                } label: {
-                    Label("Add a stop on the way", systemImage: "plus")
-                }
-                if !trips.isEmpty {
-                    Menu {
-                        ForEach(trips) { trip in
-                            Button(trip.name) { stops = trip.stops.isEmpty ? [""] : trip.stops }
-                        }
-                    } label: {
-                        Label("Load a planned trip", systemImage: "map")
-                    }
-                }
-            } header: {
-                Text("Where to?")
-            } footer: {
-                Text("Leave empty to just record the ride.")
-            }
-
-            Section {
-                Toggle(isOn: $useNav) {
-                    Label("Google turn-by-turn", systemImage: "arrow.triangle.turn.up.right.diamond")
-                }
-                .disabled(!hasDestination)
-                Toggle(isOn: $useDash) {
-                    Label("Show on Himalayan dash", systemImage: "dot.radiowaves.left.and.right")
-                }
-                if useDash && dashSSID.isEmpty {
-                    NavigationLink("Set up the dash first") { DashView() }
-                        .foregroundStyle(.orange)
-                }
-            } footer: {
-                Text("Join the dash Wi-Fi (password 12345678) in iPhone Settings before starting. Spoken directions keep working with the screen off.")
-            }
-
-            Section {
-                Button {
-                    Task { await model.startRide(stops: stops, navigate: useNav && hasDestination, connectDash: useDash) }
-                } label: {
-                    HStack {
-                        Spacer()
-                        if model.isStarting { ProgressView().padding(.trailing, 6) }
-                        Label("Start ride", systemImage: "play.fill").font(.headline)
-                        Spacer()
-                    }
-                }
-                .disabled(model.isStarting)
-
-                if hasDestination, let url = GoogleMapsLink.directions(stops: stops) {
-                    Button {
-                        Task { await model.startRide(stops: stops, navigate: false, connectDash: false) }
-                        UIApplication.shared.open(url)
-                    } label: {
-                        Label("Record ride + navigate in Google Maps app", systemImage: "arrow.up.forward.app")
-                    }
-                }
-            } footer: {
-                if let error = model.startError {
-                    Text(error).foregroundStyle(.red)
-                }
-            }
-        }
+        RoutePlannerView(mode: .startRide)
+            .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -133,17 +42,26 @@ struct LiveRideView: View {
     @EnvironmentObject private var recorder: RideRecorder
     @EnvironmentObject private var nav: NavigationEngine
     @EnvironmentObject private var dash: DashController
+    @EnvironmentObject private var location: LocationService
     @Query private var bikes: [Bike]
     @Query private var maintenance: [MaintenanceItem]
+    @AppStorage("plannerMapStyle") private var styleRaw = PlannerMapStyle.standard.rawValue
 
     @State private var rideMode = false
     @State private var confirmStop = false
     @State private var showSOS = false
-    @State private var newDestination = ""
+    @State private var showPlanner = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
+                if MapsSDK.configured {
+                    GoogleMapView(route: nav.route?.points ?? [],
+                                  style: PlannerMapStyle(rawValue: styleRaw) ?? .standard,
+                                  followLocation: location.lastLocation)
+                        .frame(height: 240)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                }
                 speedCard
                 if let snap = nav.snapshot {
                     navCard(snap)
@@ -159,6 +77,16 @@ struct LiveRideView: View {
             .padding()
         }
         .fullScreenCover(isPresented: $rideMode) { RideModeView() }
+        .sheet(isPresented: $showPlanner) {
+            NavigationStack {
+                RoutePlannerView(mode: .duringRide) { showPlanner = false }
+                    .navigationTitle("Navigate to")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showPlanner = false } }
+                    }
+            }
+        }
         .sheet(isPresented: $showSOS) { NavigationStack { SOSView() } }
         .confirmationDialog("End this ride?", isPresented: $confirmStop, titleVisibility: .visible) {
             Button("End and save ride", role: .destructive) {
@@ -217,16 +145,17 @@ struct LiveRideView: View {
     }
 
     private var addDestination: some View {
-        HStack {
-            TextField("Navigate to…", text: $newDestination)
-                .textFieldStyle(.roundedBorder)
-            Button {
-                Task { await model.navigate(to: [newDestination]) }
-            } label: {
-                if nav.isRouting { ProgressView() } else { Image(systemName: "arrow.triangle.turn.up.right.diamond.fill") }
+        Button {
+            showPlanner = true
+        } label: {
+            HStack {
+                if nav.isRouting { ProgressView() } else { Image(systemName: "map") }
+                Text("Choose a destination on the map")
             }
-            .disabled(newDestination.trimmingCharacters(in: .whitespaces).isEmpty || nav.isRouting)
+            .frame(maxWidth: .infinity)
         }
+        .buttonStyle(.bordered)
+        .disabled(nav.isRouting)
     }
 
     private var dashCard: some View {
@@ -257,13 +186,13 @@ struct LiveRideView: View {
             Button {
                 rideMode = true
             } label: {
-                Label("Ride Mode (dark screen, saves battery)", systemImage: "moon.fill")
+                Label("Dark screen (optional – the dash keeps working when the phone is locked)", systemImage: "moon.fill")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
 
             HStack(spacing: 10) {
-                if !model.activeStops.isEmpty, let url = GoogleMapsLink.directions(stops: model.activeStops) {
+                if !model.activeQueries.isEmpty, let url = GoogleMapsLink.directions(stops: model.activeQueries) {
                     Button { UIApplication.shared.open(url) } label: {
                         Label("Google Maps", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity)
                     }
@@ -289,9 +218,9 @@ struct LiveRideView: View {
 
 // MARK: - Ride Mode
 
-/// Pure-black screen at minimum brightness. The proximity sensor turns the
-/// display off when the phone is in a pocket or tank bag, while the app
-/// stays in the foreground so the dash video keeps streaming.
+/// Pure-black screen at minimum brightness. Optional: with the software
+/// video encoder the dash keeps streaming when the phone is simply locked.
+/// Only needed if the hardware encoder is selected.
 struct RideModeView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var recorder: RideRecorder

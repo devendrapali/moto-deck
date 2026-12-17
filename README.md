@@ -2,9 +2,10 @@
 
 An iPhone app (iOS 17+) for your Himalayan 450:
 
-- **Himalayan 450 dash connection (experimental).** The app pairs with the Tripper TFT over its Wi-Fi and streams a 526×300 picture to it. Four screens: big turn arrow + distance, route-line sketch, ride stats, and your own images. Switch screens with the handlebar joystick (left/right, press down for the next image).
+- **Himalayan 450 dash connection (experimental).** The app pairs with the Tripper TFT over its Wi-Fi and streams a 526×300 picture to it. Four screens: a Google map with your route (heading-up, zooms with speed), big turn arrow + distance, ride stats, and your own images. Switch screens with the handlebar joystick (left/right, press down for the next image).
+- **Plan on a Google map.** Tap the map or a place to set the destination, long-press to add stops, drag pins, or search. You see Google's route before you start.
 - **Google turn-by-turn.** Routes come from Google (two-wheeler routing where available). Directions are spoken through your helmet intercom with the screen off, and the app reroutes when you leave the route. Or hand off to the Google Maps app with one tap.
-- **No more screen-on navigation.** The phone draws a tiny, simple picture instead of a live map. Ride Mode makes the screen black at minimum brightness, and the proximity sensor switches it off in a pocket or tank bag.
+- **Works with the phone locked.** The dash picture is drawn and video-encoded on the CPU (no screen, no hardware encoder needed), and the dash map comes from tiles downloaded along your route when navigation starts. Lock the phone and put it away.
 - **Lock-screen ride stats:** speed, distance, time and next turn (Live Activity / Dynamic Island).
 - **Ride log** with GPX export, a route sketch, and "view in Google Maps".
 - **Garage:** a maintenance plan with km and date reminders, service history, a fuel log with km/L, expenses, and a spending chart.
@@ -45,9 +46,9 @@ You need a Mac with **Xcode 16 or newer** (free from the Mac App Store), your iP
 ## 2. Google Maps API key (one time)
 
 1. Go to <https://console.cloud.google.com>, create a project and add a billing account. Google's monthly free usage is far more than one rider needs, but billing must be on.
-2. **APIs & Services → Library**: enable **Routes API**.
+2. **APIs & Services → Library**: enable **Routes API**, **Maps SDK for iOS** (the map in the app), **Map Tiles API** (the map on the dash), **Places API (New)** (search) and **Geocoding API** (names for dropped pins).
 3. **APIs & Services → Credentials → Create credentials → API key**.
-4. Recommended: edit the key and set **Application restrictions → iOS apps** with your bundle ID from step 2 above, and **API restrictions → Routes API**.
+4. Recommended: edit the key and set **Application restrictions → iOS apps** with your bundle ID from step 2 above, and **API restrictions** → the five APIs above.
 5. In RideDeck, open **More → Settings**, paste the key and tap **Save and test key**.
 
 ## 3. Connect to the Himalayan 450 dash
@@ -63,9 +64,10 @@ If the picture sits partly outside the round screen, turn on **Show alignment gr
 
 ### Riding with the dash
 
-- **Ride** tab: enter a destination, keep both switches on, then tap **Start ride**.
-- Tap **Ride Mode** and put the phone in your pocket or tank bag. The app stays awake with the screen black.
-- If the dash freezes when you lock the phone: iOS sometimes blocks video encoding while locked. Use Ride Mode instead of locking. The proximity sensor still turns the screen off in a pocket. The app logs this and restarts the video by itself when you return.
+- **Ride** tab: tap the map (or search) to set the destination, keep **Show on Himalayan dash** on, then tap **Start navigation**. The dash switches to the map screen.
+- Start navigation while you still have mobile data: the dash map along the route is downloaded then (Dash → Connection log shows how many tiles).
+- Lock the phone and put it away. The dash keeps getting the picture (Dash settings → **Video encoder: Software**, the default).
+- If the dash picture stutters, lower **Video quality** in Dash settings.
 
 ## 4. This part needs testing on your bike
 
@@ -85,8 +87,8 @@ Things you can try yourself:
 
 ```
 RideDeck/App          app entry, coordinator (rides + nav + dash + lock screen)
-RideDeck/Dash         Tripper protocol, Wi-Fi link, H.264/RTP video, dash renderer
-RideDeck/Navigation   Google Routes client, turn-by-turn engine, voice, Google Maps links
+RideDeck/Dash         Tripper protocol, Wi-Fi link, H.264/RTP video (hardware + CPU encoder), dash renderer
+RideDeck/Navigation   Google Routes/Places/Map Tiles clients, turn-by-turn engine, voice, Google Maps links
 RideDeck/Services     settings, location, ride recorder, notifications
 RideDeck/Models       SwiftData models (all data stays on the phone)
 RideDeck/Views        all screens

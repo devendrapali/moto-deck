@@ -9,7 +9,7 @@ enum DashScreen: Int, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .navigation: return "Turn arrow"
-        case .routeSketch: return "Route sketch"
+        case .routeSketch: return "Map"
         case .stats: return "Ride stats"
         case .images: return "My images"
         }
@@ -18,7 +18,7 @@ enum DashScreen: Int, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .navigation: return "arrow.turn.up.right"
-        case .routeSketch: return "point.topleft.down.to.point.bottomright.curvepath"
+        case .routeSketch: return "map"
         case .stats: return "speedometer"
         case .images: return "photo.on.rectangle"
         }
@@ -43,8 +43,9 @@ struct DashFrameData {
     var accent = UIColor(red: 1.0, green: 0.55, blue: 0.1, alpha: 1)
 }
 
-/// Draws dash frames with plain CoreGraphics (cheap enough for 4 fps
-/// in the background, unlike a live map view).
+/// Draws dash frames with plain CoreGraphics on the CPU, so it keeps working
+/// in the background with the phone locked (a live map view would not).
+/// The map screen is built from cached Google map tiles (MapTileStore).
 final class DashRenderer {
     static let size = CGSize(width: 526, height: 300)
 
@@ -276,6 +277,7 @@ final class DashRenderer {
         tri.fill()
     }
 
+    /// Map screen: Google tiles + route line, heading-up, rider near the bottom.
     private func drawSketch(_ d: DashFrameData, rect: CGRect, ctx: CGContext) {
         lock.lock()
         let route = routePoints
@@ -287,66 +289,114 @@ final class DashRenderer {
             return
         }
 
-        // Zoom so the next turn fits; between 300 m and 3 km across.
-        let span = min(3000, max(300, (d.nav?.distanceToTurn ?? 800) * 2.4))
-        let scale = rect.height / CGFloat(span)
-        let anchor = CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.68)
-        let rotation = d.course >= 0 && d.speedKmh > 5 ? CGFloat(d.course) * .pi / 180 : 0
+        // Zoom out as speed goes up; zoom in close to a turn.
+        var zoom: Double
+        switch d.speedKmh {
+        case ..<25: zoom = 16.8
+        case ..<50: zoom = 16.2
+        case ..<80: zoom = 15.6
+        default: zoom = 15.0
+        }
+        if let nav = d.nav, !nav.arrived, nav.distanceToTurn < 250 { zoom = max(zoom, 16.6) }
+        let tileZoom = zoom >= 15.5 ? 16 : 15
+        let scale = CGFloat(pow(2, zoom - Double(tileZoom)))
 
-        let rot = Double(rotation)
-        let k = Double(scale)
-        func screen(_ c: CLLocationCoordinate2D) -> CGPoint {
-            let p = Geo.project(c, origin: here)                     // metres, y north
-            let x = p.x * cos(rot) - p.y * sin(rot)
-            let y = p.x * sin(rot) + p.y * cos(rot)
-            return CGPoint(x: Double(anchor.x) + x * k, y: Double(anchor.y) - y * k)
+        let full = CGRect(origin: .zero, size: Self.size)
+        let anchor = CGPoint(x: full.midX, y: full.minY + full.height * 0.7)
+        let heading = d.course >= 0 && d.speedKmh > 5 ? CGFloat(d.course) * .pi / 180 : 0
+        let center = MapTileStore.worldPixel(here, zoom: Double(tileZoom))
+
+        // Screen position of a world pixel (tile zoom), heading-up.
+        let cosH = cos(heading), sinH = sin(heading)
+        func screen(_ w: CGPoint) -> CGPoint {
+            let dx = (w.x - center.x) * scale, dy = (w.y - center.y) * scale
+            return CGPoint(x: anchor.x + dx * cosH + dy * sinH, y: anchor.y - dx * sinH + dy * cosH)
         }
 
+        // 1. Tiles
+        ctx.saveGState()
+        ctx.translateBy(x: anchor.x, y: anchor.y)
+        ctx.rotate(by: -heading)
+        ctx.scaleBy(x: scale, y: scale)
+        let reach = hypot(max(anchor.x, full.width - anchor.x), max(anchor.y, full.height - anchor.y)) / scale + 2
+        let n = 1 << tileZoom
+        let minX = Int(floor((center.x - reach) / 256)), maxX = Int(floor((center.x + reach) / 256))
+        let minY = Int(floor((center.y - reach) / 256)), maxY = Int(floor((center.y + reach) / 256))
+        for ty in minY...maxY where ty >= 0 && ty < n {
+            for tx in minX...maxX {
+                let key = MapTileStore.Key(z: tileZoom, x: (tx % n + n) % n, y: ty)
+                guard let tile = MapTileStore.shared.tile(key) else { continue }
+                // +0.5 px overlap hides hairline seams between rotated tiles.
+                tile.draw(in: CGRect(x: CGFloat(tx * 256) - center.x, y: CGFloat(ty * 256) - center.y,
+                                     width: 256.5, height: 256.5))
+            }
+        }
+        ctx.restoreGState()
+
+        // 2. Route line
         if route.count > 1 {
             let path = UIBezierPath()
             var started = false
-            let limit = span * 2
+            let limit = reach * scale * 1.5
             for c in route {
-                let p = Geo.project(c, origin: here)
-                if abs(p.x) > limit || abs(p.y) > limit { started = false; continue }
-                let s = screen(c)
-                if started { path.addLine(to: s) } else { path.move(to: s); started = true }
+                let p = screen(MapTileStore.worldPixel(c, zoom: Double(tileZoom)))
+                if abs(p.x - anchor.x) > limit || abs(p.y - anchor.y) > limit {
+                    started = false
+                    continue
+                }
+                if started { path.addLine(to: p) } else { path.move(to: p); started = true }
             }
-            path.lineWidth = 12
+            path.lineWidth = 13
             path.lineCapStyle = .round
             path.lineJoinStyle = .round
-            UIColor(white: 0.25, alpha: 1).setStroke()
+            UIColor(white: 0, alpha: 0.6).setStroke()
             path.stroke()
-            path.lineWidth = 7
-            d.accent.setStroke()
+            path.lineWidth = 8
+            UIColor(red: 0.25, green: 0.6, blue: 1.0, alpha: 1).setStroke()
             path.stroke()
-        } else {
-            text("No route – showing heading", at: CGPoint(x: rect.midX, y: rect.minY + 8), size: 16,
-                 weight: .medium, color: .gray, align: .center, width: rect.width)
         }
 
-        // Rider marker
+        // 3. Rider marker
         let marker = UIBezierPath()
-        marker.move(to: CGPoint(x: anchor.x, y: anchor.y - 16))
-        marker.addLine(to: CGPoint(x: anchor.x + 12, y: anchor.y + 12))
-        marker.addLine(to: CGPoint(x: anchor.x, y: anchor.y + 5))
-        marker.addLine(to: CGPoint(x: anchor.x - 12, y: anchor.y + 12))
+        marker.move(to: CGPoint(x: anchor.x, y: anchor.y - 17))
+        marker.addLine(to: CGPoint(x: anchor.x + 13, y: anchor.y + 13))
+        marker.addLine(to: CGPoint(x: anchor.x, y: anchor.y + 6))
+        marker.addLine(to: CGPoint(x: anchor.x - 13, y: anchor.y + 13))
         marker.close()
-        UIColor.white.setFill()
+        marker.lineWidth = 3
+        UIColor.black.setStroke()
+        marker.stroke()
+        d.accent.setFill()
         marker.fill()
 
-        // Corner info
+        // 4. Turn box, speed, ETA and attribution
         if let nav = d.nav {
             let box = CGRect(x: rect.minX, y: rect.minY, width: 70, height: 70)
-            ctx.setFillColor(UIColor(white: 0, alpha: 0.65).cgColor)
-            ctx.fill(CGRect(x: rect.minX - 4, y: rect.minY - 4, width: 200, height: 82))
-            drawManeuver(nav.arrived ? .arrive : nav.maneuver, in: box.insetBy(dx: 8, dy: 8), color: .white, ctx: ctx)
-            text(Fmt.distance(nav.distanceToTurn), at: CGPoint(x: box.maxX + 4, y: rect.minY + 14), size: 28, width: 120)
+            ctx.setFillColor(UIColor(white: 0, alpha: 0.75).cgColor)
+            ctx.fill(CGRect(x: rect.minX - 4, y: rect.minY - 4, width: 206, height: 82))
+            drawManeuver(nav.arrived ? .arrive : nav.maneuver, in: box.insetBy(dx: 8, dy: 8),
+                         color: nav.offRoute ? .systemRed : .white, ctx: ctx)
+            text(nav.arrived ? "Arrived" : Fmt.distance(nav.distanceToTurn),
+                 at: CGPoint(x: box.maxX + 4, y: rect.minY + 14), size: 28, width: 128)
+
+            ctx.setFillColor(UIColor(white: 0, alpha: 0.75).cgColor)
+            ctx.fill(CGRect(x: rect.maxX - 128, y: rect.minY - 4, width: 132, height: 52))
+            text(Fmt.clock(nav.eta), at: CGPoint(x: rect.maxX - 4, y: rect.minY), size: 20,
+                 align: .right, width: 124)
+            text(Fmt.distance(nav.remainingMeters), at: CGPoint(x: rect.maxX - 4, y: rect.minY + 24), size: 14,
+                 weight: .medium, color: .lightGray, align: .right, width: 124)
         }
-        text("\(Int(d.speedKmh.rounded()))", at: CGPoint(x: rect.maxX, y: rect.maxY - 46), size: 36,
-             color: d.accent, align: .right, width: 120)
-        text("km/h", at: CGPoint(x: rect.maxX, y: rect.maxY - 8), size: 12, weight: .medium,
-             color: .gray, align: .right, width: 120)
+        ctx.setFillColor(UIColor(white: 0, alpha: 0.75).cgColor)
+        ctx.fill(CGRect(x: rect.maxX - 96, y: rect.maxY - 58, width: 100, height: 62))
+        text("\(Int(d.speedKmh.rounded()))", at: CGPoint(x: rect.maxX - 4, y: rect.maxY - 56), size: 36,
+             color: d.accent, align: .right, width: 96)
+        text("km/h", at: CGPoint(x: rect.maxX - 4, y: rect.maxY - 14), size: 11, weight: .medium,
+             color: .gray, align: .right, width: 96)
+
+        text("Google", at: CGPoint(x: rect.minX, y: rect.maxY - 30), size: 13, weight: .semibold,
+             color: UIColor(white: 0.9, alpha: 1), width: 80)
+        text(MapTileStore.shared.attribution, at: CGPoint(x: rect.minX, y: rect.maxY - 14), size: 9,
+             weight: .regular, color: UIColor(white: 0.75, alpha: 1), width: rect.width - 110)
     }
 
     private func drawStats(_ d: DashFrameData, rect: CGRect, ctx: CGContext) {

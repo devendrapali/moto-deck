@@ -1,0 +1,427 @@
+import SwiftUI
+import SwiftData
+import UIKit
+import CoreLocation
+
+/// Map-based route planner: tap the map (or a place label) to set the
+/// destination, long-press to add a stop on the way, drag pins to adjust,
+/// or search. Shows Google's route before starting.
+struct RoutePlannerView: View {
+    enum Mode {
+        case startRide            // Ride tab before a ride
+        case duringRide           // sheet from the live ride screen
+    }
+
+    let mode: Mode
+    var onDone: (() -> Void)?
+
+    @EnvironmentObject private var model: AppModel
+    @Query(sort: \Trip.plannedDate, order: .reverse) private var trips: [Trip]
+    @AppStorage(SettingsKey.dashSSID) private var dashSSID = ""
+    @AppStorage("plannerMapStyle") private var styleRaw = PlannerMapStyle.standard.rawValue
+    @AppStorage("plannerTraffic") private var traffic = false
+
+    @State private var hasKey = MapsSDK.configureIfPossible()
+    @State private var stops: [MapStop] = []
+    @State private var preview: PlannedRoute?
+    @State private var previewError: String?
+    @State private var routing = false
+    @State private var previewTask: Task<Void, Never>?
+    @State private var camera: MapCameraRequest?
+    @State private var searchText = ""
+    @State private var results: [PlaceResult] = []
+    @State private var searching = false
+    @State private var searchError: String?
+    @State private var useDash = true
+    @FocusState private var searchFocused: Bool
+
+    /// Explicit so it stays internal (@Query adds a private stored property).
+    init(mode: Mode, onDone: (() -> Void)? = nil) {
+        self.mode = mode
+        self.onDone = onDone
+    }
+
+    private var style: PlannerMapStyle { PlannerMapStyle(rawValue: styleRaw) ?? .standard }
+
+    var body: some View {
+        Group {
+            if hasKey {
+                planner
+            } else {
+                noKey
+            }
+        }
+        .onAppear {
+            hasKey = MapsSDK.configureIfPossible()
+            LocationService.shared.requestOneShot()
+        }
+    }
+
+    // MARK: Layout
+
+    private var planner: some View {
+        ZStack(alignment: .top) {
+            GoogleMapView(stops: stops, route: preview?.points ?? [], style: style, traffic: traffic,
+                          camera: camera, padding: UIEdgeInsets(top: 64, left: 0, bottom: 8, right: 0),
+                          onTap: { c in
+                              if searchFocused || !results.isEmpty {
+                                  searchFocused = false
+                                  results = []
+                              } else {
+                                  setDestination(c, name: nil)
+                              }
+                          },
+                          onLongPress: { addStop($0) },
+                          onPOI: { name, c in setDestination(c, name: name) },
+                          onMarkerMoved: { id, c in move(id, to: c) })
+            VStack(spacing: 6) {
+                searchBar
+                if !results.isEmpty { resultsList }
+                if let searchError {
+                    Text(searchError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .padding(8)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomCard }
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search a place", text: $searchText)
+                .focused($searchFocused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .onSubmit { runSearch() }
+            if searching {
+                ProgressView()
+            } else if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                    results = []
+                    searchError = nil
+                } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+            }
+            Menu {
+                Picker("Map", selection: $styleRaw) {
+                    ForEach(PlannerMapStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                Toggle("Traffic", isOn: $traffic)
+                if !trips.isEmpty {
+                    Menu("Load a planned trip") {
+                        ForEach(trips) { trip in
+                            Button(trip.name) { load(trip) }
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "square.3.layers.3d").font(.title3)
+            }
+        }
+        .padding(10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var resultsList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(results) { place in
+                    Button {
+                        searchFocused = false
+                        results = []
+                        setDestination(place.coordinate, name: place.name)
+                        camera = MapCameraRequest(target: .focus(place.coordinate))
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(place.name).font(.subheadline.weight(.semibold))
+                            if !place.address.isEmpty {
+                                Text(place.address).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Divider()
+                }
+            }
+        }
+        .frame(maxHeight: 260)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var bottomCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if stops.isEmpty {
+                Text("Tap the map or a place to set your destination. Long-press to add a stop on the way.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ScrollView {
+                    VStack(spacing: 6) {
+                        ForEach(Array(stops.enumerated()), id: \.element.id) { index, stop in
+                            stopRow(stop, isDestination: index == stops.count - 1)
+                        }
+                    }
+                }
+                .frame(maxHeight: stops.count > 2 ? 110 : nil)
+                .fixedSize(horizontal: false, vertical: stops.count <= 2)
+            }
+
+            routeSummary
+
+            if mode == .startRide {
+                Toggle(isOn: $useDash) {
+                    Label("Show on Himalayan dash", systemImage: "dot.radiowaves.left.and.right")
+                        .font(.subheadline)
+                }
+                if useDash && dashSSID.isEmpty {
+                    NavigationLink("Set up the dash first") { DashView() }
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+            }
+
+            Button(action: start) {
+                HStack {
+                    Spacer()
+                    if model.isStarting { ProgressView().padding(.trailing, 6) }
+                    Label(startTitle, systemImage: stops.isEmpty ? "play.fill" : "location.north.line.fill")
+                        .font(.headline)
+                    Spacer()
+                }
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(model.isStarting || (mode == .duringRide && stops.isEmpty))
+
+            if mode == .startRide, !stops.isEmpty,
+               let url = GoogleMapsLink.directions(stops: stops.map(\.query)) {
+                Button {
+                    let queries = stops.map(\.query), names = stops.map(\.name)
+                    Task { await model.startRide(stops: queries, names: names, navigate: false, connectDash: false) }
+                    UIApplication.shared.open(url)
+                } label: {
+                    Label("Record ride + navigate in Google Maps app", systemImage: "arrow.up.forward.app")
+                        .font(.footnote)
+                }
+            }
+            if let error = model.startError {
+                Text(error).font(.footnote).foregroundStyle(.red)
+            }
+        }
+        .padding()
+        .background(.regularMaterial)
+    }
+
+    private func stopRow(_ stop: MapStop, isDestination: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: isDestination ? "mappin.circle.fill" : "circle.fill")
+                .foregroundStyle(isDestination ? .red : .orange)
+                .font(isDestination ? .body : .caption)
+                .frame(width: 20)
+            Text(stop.name)
+                .font(.subheadline)
+                .lineLimit(1)
+            Spacer()
+            Button {
+                remove(stop.id)
+            } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if let c = stop.coordinate { camera = MapCameraRequest(target: .focus(c)) }
+        }
+    }
+
+    @ViewBuilder
+    private var routeSummary: some View {
+        if routing {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Finding route…").font(.footnote).foregroundStyle(.secondary)
+            }
+        } else if let preview {
+            HStack(spacing: 14) {
+                Label(Fmt.km(preview.distanceMeters / 1000), systemImage: "road.lanes")
+                Label(Fmt.duration(preview.durationSeconds), systemImage: "clock")
+                if preview.travelMode != "TWO_WHEELER" {
+                    Text("car route").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    camera = MapCameraRequest(target: .fitAll)
+                } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                .buttonStyle(.borderless)
+            }
+            .font(.subheadline.weight(.semibold))
+        } else if let previewError {
+            Text(previewError).font(.footnote).foregroundStyle(.red)
+        }
+    }
+
+    private var startTitle: String {
+        switch mode {
+        case .startRide: return stops.isEmpty ? "Start ride (record only)" : "Start navigation"
+        case .duringRide: return "Navigate"
+        }
+    }
+
+    private var noKey: some View {
+        VStack(spacing: 16) {
+            ContentUnavailableView("Add your Google API key", systemImage: "key",
+                                   description: Text("The map, search and routing use your own Google key. Add it in Settings, then come back."))
+            NavigationLink("Open Settings") { SettingsView() }
+                .buttonStyle(.borderedProminent)
+            if mode == .startRide {
+                Button("Start ride without navigation") {
+                    Task { await model.startRide(stops: [], navigate: false, connectDash: useDash) }
+                }
+            }
+        }
+        .padding()
+    }
+
+    // MARK: Actions
+
+    private func start() {
+        let queries = stops.map(\.query)
+        let names = stops.map(\.name)
+        let planned = preview
+        switch mode {
+        case .startRide:
+            Task {
+                await model.startRide(stops: queries, names: names, preplanned: planned,
+                                      navigate: !queries.isEmpty, connectDash: useDash)
+            }
+        case .duringRide:
+            Task {
+                await model.navigate(to: queries, names: names, preplanned: planned)
+                onDone?()
+            }
+        }
+    }
+
+    private func setDestination(_ c: CLLocationCoordinate2D, name: String?) {
+        let stop = MapStop(name: name ?? "Dropped pin", query: PlacesAPI.query(for: c), coordinate: c)
+        if stops.isEmpty {
+            stops.append(stop)
+        } else {
+            stops[stops.count - 1] = stop
+        }
+        if name == nil { lookUpName(stop.id, c) }
+        schedulePreview()
+    }
+
+    private func addStop(_ c: CLLocationCoordinate2D) {
+        guard !stops.isEmpty else {
+            setDestination(c, name: nil)
+            return
+        }
+        let stop = MapStop(name: "Stop", query: PlacesAPI.query(for: c), coordinate: c)
+        stops.insert(stop, at: stops.count - 1)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        lookUpName(stop.id, c)
+        schedulePreview()
+    }
+
+    private func move(_ id: UUID, to c: CLLocationCoordinate2D) {
+        guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        stops[i].coordinate = c
+        stops[i].query = PlacesAPI.query(for: c)
+        lookUpName(id, c)
+        schedulePreview()
+    }
+
+    private func remove(_ id: UUID) {
+        stops.removeAll { $0.id == id }
+        schedulePreview()
+    }
+
+    private func load(_ trip: Trip) {
+        stops = trip.stops
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .map { MapStop(name: $0, query: $0, coordinate: nil) }
+        schedulePreview()
+    }
+
+    private func lookUpName(_ id: UUID, _ c: CLLocationCoordinate2D) {
+        Task { @MainActor in
+            let name = await PlacesAPI.reverseGeocode(c) ?? String(format: "Pin %.5f, %.5f", c.latitude, c.longitude)
+            if let i = stops.firstIndex(where: { $0.id == id }), stops[i].coordinate?.latitude == c.latitude {
+                stops[i].name = name
+            }
+        }
+    }
+
+    private func runSearch() {
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return }
+        searching = true
+        searchError = nil
+        Task { @MainActor in
+            defer { searching = false }
+            do {
+                let near = LocationService.shared.lastLocation?.coordinate
+                results = try await PlacesAPI.search(query, near: near)
+                if results.isEmpty { searchError = "Nothing found for \"\(query)\"." }
+            } catch {
+                results = []
+                searchError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Fetches the route preview shortly after the stops stop changing.
+    private func schedulePreview() {
+        previewTask?.cancel()
+        preview = nil
+        previewError = nil
+        routing = false
+        guard !stops.isEmpty else { return }
+        let queries = stops.map(\.query)
+        previewTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled else { return }
+            guard let origin = LocationService.shared.lastLocation?.coordinate else {
+                previewError = "Waiting for GPS to plan the route…"
+                return
+            }
+            routing = true
+            do {
+                let route = try await RoutesAPI.computeRoute(from: origin, stops: queries)
+                guard !Task.isCancelled else { return }
+                routing = false
+                preview = route
+                placeMissingPins(route)
+                camera = MapCameraRequest(target: .fitAll)
+            } catch {
+                guard !Task.isCancelled else { return }
+                routing = false
+                previewError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Stops typed as addresses (planned trips) get their pin where the
+    /// route's leg ends.
+    private func placeMissingPins(_ route: PlannedRoute) {
+        guard route.points.count > 1 else { return }
+        for (i, legEnd) in route.legEndDistances.enumerated() where i < stops.count && stops[i].coordinate == nil {
+            let index = route.cumulative.firstIndex { $0 >= legEnd - 1 } ?? route.points.count - 1
+            stops[i].coordinate = route.points[min(index, route.points.count - 1)]
+        }
+    }
+}

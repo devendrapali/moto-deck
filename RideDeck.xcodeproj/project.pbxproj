@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5A1C0E7D2B3F4A6E8D9C0B11 /* GoogleMaps in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1C0E7D2B3F4A6E8D9C0B12 /* GoogleMaps */; };
 		4D46DD4AF5CDCC2545A8EF3B /* RideDeckWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1C7052EC5FC02E5BD365EC48 /* RideDeckWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -52,6 +53,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A1C0E7D2B3F4A6E8D9C0B11 /* GoogleMaps in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -117,6 +119,7 @@
 			);
 			name = RideDeck;
 			packageProductDependencies = (
+				5A1C0E7D2B3F4A6E8D9C0B12 /* GoogleMaps */,
 			);
 			productName = RideDeck;
 			productReference = 81918909E83595C8F4212CCC /* RideDeck.app */;
@@ -172,6 +175,9 @@
 			);
 			mainGroup = FAD58DE7366495DB4650CFEF;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5A1C0E7D2B3F4A6E8D9C0B13 /* XCRemoteSwiftPackageReference "ios-maps-sdk" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 86024CAD1E83101D97359D73 /* Products */;
 			projectDirPath = "";
@@ -422,6 +428,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		5A1C0E7D2B3F4A6E8D9C0B13 /* XCRemoteSwiftPackageReference "ios-maps-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googlemaps/ios-maps-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 11.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5A1C0E7D2B3F4A6E8D9C0B12 /* GoogleMaps */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A1C0E7D2B3F4A6E8D9C0B13 /* XCRemoteSwiftPackageReference "ios-maps-sdk" */;
+			productName = GoogleMaps;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
 }

@@ -5,6 +5,10 @@ import SwiftData
 struct RideDeckApp: App {
     @StateObject private var model = AppModel()
 
+    init() {
+        MapsSDK.configureIfPossible()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -114,7 +118,7 @@ struct AboutView: View {
                     .font(.footnote)
             }
             Section("Navigation") {
-                Text("Routes and turn instructions come from Google's Routes API using your own API key. Phone-only navigation opens the Google Maps app.")
+                Text("Maps, routes, place search and the dash map come from Google Maps Platform (Maps SDK for iOS, Routes, Places, Geocoding and Map Tiles APIs) using your own API key. Phone-only navigation opens the Google Maps app.")
                     .font(.footnote)
             }
         }

@@ -3,9 +3,21 @@ import VideoToolbox
 import CoreMedia
 import CoreVideo
 
+/// What DashController needs from a video encoder.
+protocol DashVideoEncoder: AnyObject {
+    var onAccessUnit: ((H264Encoder.AccessUnit) -> Void)? { get set }
+    var onError: ((OSStatus) -> Void)? { get set }
+    var isReady: Bool { get }
+    var name: String { get }
+    func start() -> OSStatus
+    func stop()
+    func encode(_ pixelBuffer: CVPixelBuffer, frameIndex: Int64, forceKeyframe: Bool)
+}
+
 /// H.264 Baseline encoder tuned like the stock app's stream:
 /// 526×300, ~4 fps, ~200 kbit/s, one keyframe per second, no B-frames.
-final class H264Encoder {
+/// Uses the hardware encoder, which iOS usually stops while the phone is locked.
+final class H264Encoder: DashVideoEncoder {
     struct AccessUnit {
         var nals: [[UInt8]]
         var isKeyframe: Bool
@@ -19,6 +31,7 @@ final class H264Encoder {
     let bitrate: Int
     var onAccessUnit: ((AccessUnit) -> Void)?
     var onError: ((OSStatus) -> Void)?
+    let name = "hardware"
 
     private var session: VTCompressionSession?
     private let lock = NSLock()
@@ -143,6 +156,91 @@ final class H264Encoder {
             offset += nalLength
         }
         return AccessUnit(nals: nals, isKeyframe: isKey, sps: sps, pps: pps)
+    }
+}
+
+/// CPU encoder (SoftH264Core) behind the same interface. It keeps working
+/// while the phone is locked, because it needs no hardware session.
+final class SoftwareH264Encoder: DashVideoEncoder {
+    var onAccessUnit: ((H264Encoder.AccessUnit) -> Void)?
+    var onError: ((OSStatus) -> Void)?
+    let name = "software"
+
+    let width: Int
+    let height: Int
+    let fps: Int
+    let bitrate: Int
+    private var core: SoftH264Core?
+    private let lock = NSLock()
+    private let minQP = 22
+    private let maxQP = 42
+
+    init(width: Int = 526, height: Int = 300, fps: Int = 4, bitrate: Int = 500_000) {
+        self.width = width
+        self.height = height
+        self.fps = fps
+        self.bitrate = bitrate
+    }
+
+    var isReady: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return core != nil
+    }
+
+    func start() -> OSStatus {
+        let c = SoftH264Core(width: width, height: height)
+        c.qp = 30
+        lock.lock()
+        core = c
+        lock.unlock()
+        return noErr
+    }
+
+    func stop() {
+        lock.lock()
+        core = nil
+        lock.unlock()
+    }
+
+    /// Called on the video queue only.
+    func encode(_ pixelBuffer: CVPixelBuffer, frameIndex: Int64, forceKeyframe: Bool) {
+        lock.lock()
+        let c = core
+        lock.unlock()
+        guard let c,
+              CVPixelBufferGetWidth(pixelBuffer) == width,
+              CVPixelBufferGetHeight(pixelBuffer) == height else { return }
+
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        guard let base = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+            CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly)
+            return
+        }
+        c.loadBGRA(base.assumingMemoryBound(to: UInt8.self),
+                   bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer))
+        CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly)
+
+        let out = c.encode(forceIDR: forceKeyframe)
+        adaptQuality(c, bytes: out.nal.count, isIDR: out.isIDR)
+        onAccessUnit?(H264Encoder.AccessUnit(nals: [out.nal], isKeyframe: out.isIDR,
+                                             sps: out.isIDR ? c.sps() : nil,
+                                             pps: out.isIDR ? c.pps() : nil))
+    }
+
+    /// Simple rate control: nudge the quantiser so full pictures stay near
+    /// the bitrate budget. Mostly-skipped pictures are ignored, otherwise
+    /// they'd drag the quality up and the next full picture would be huge.
+    private func adaptQuality(_ c: SoftH264Core, bytes: Int, isIDR: Bool) {
+        let total = c.mbW * c.mbH
+        guard isIDR || c.lastSkipped < total / 2 else { return }
+        let budget = Double(bitrate) / 8 / Double(max(1, fps))
+        let allowed = isIDR ? budget * 2.5 : budget * 1.5
+        let size = Double(bytes)
+        if size > allowed * 1.25 && c.qp < maxQP {
+            c.qp = min(maxQP, c.qp + (size > allowed * 2 ? 2 : 1))
+        } else if size < allowed * 0.6 && c.qp > minQP {
+            c.qp -= 1
+        }
     }
 }
 

@@ -1,0 +1,55 @@
+# RideDeck – project notes for Claude
+
+Personal iPhone companion app for a **Royal Enfield Himalayan 450**, built for one rider in Nepal (Kathmandu, UTC+05:45). Not affiliated with Royal Enfield. Replaces the official RE app's features the owner cares about, without its "screen must stay on during navigation" problem.
+
+## How it gets built and installed
+- The owner develops on Windows/VS Code without relying on a local Mac build. **Builds run on GitHub Actions** (`.github/workflows/build-ipa.yml`, `macos-15`, latest Xcode), producing an **unsigned `RideDeck.ipa`** artifact.
+- Installed with **Sideloadly** using a **free Apple ID** (7-day signing; Sideloadly's automatic refresh keeps it alive). No paid developer account → no special entitlements (no multicast, no App Groups, no push).
+- Failed builds upload a `build-errors` artifact (`errors.txt`, `build.log`). Ask the owner for `errors.txt` when a build fails.
+- Repo: github.com/devendrapali/ride-deck (public).
+- The code was written without a compiler. When changing code, be careful with braces (a stray `}` broke one build) and with YAML (a `: ` inside a plain scalar broke the workflow).
+- The workflow builds the shared scheme `RideDeck` (`xcshareddata/xcschemes/RideDeck.xcscheme`) with `-derivedDataPath build/DerivedData`; needed because of the Swift package below. The .app is at `build/DerivedData/Build/Products/Release-iphoneos/`.
+- **Local checks on the owner's Mac** (Command Line Tools only, no iOS SDK): the app type-checks against Mac Catalyst (`-target arm64-apple-ios17.0-macabi`, `-Fsystem $SDK/System/iOSSupport/System/Library/Frameworks`, `-I $SDK/System/iOSSupport/usr/lib/swift`) with a stub `GoogleMaps` module. SwiftData macros aren't available there, so strip `@Model`/`@Query` in a scratch copy. `SoftH264Core.swift` is pure Swift: test it with swiftc + ffmpeg (decoded output must equal the encoder's reconstruction bit-exactly).
+
+## Project layout
+- `RideDeck.xcodeproj` – hand-written, objectVersion 77, uses **file-system synchronized folders**: new `.swift` files dropped into `RideDeck/`, `Shared/` or `RideDeckWidgets/` are picked up automatically. Don't add per-file entries.
+- `project.yml` – XcodeGen fallback that recreates the project.
+- Swift package: **Google Maps SDK for iOS** (`github.com/googlemaps/ios-maps-sdk`, product `GoogleMaps`, up to next major from 11.0.0; 11.x needs iOS 17). Added by hand in the pbxproj (XCRemoteSwiftPackageReference + product dependency + Frameworks build file) and in project.yml.
+- `Config/App-Info.plist`, `Config/Widgets-Info.plist` – merged with generated Info.plist (`GENERATE_INFOPLIST_FILE = YES`).
+- Targets: **RideDeck** (app, iOS 17, Swift 5 language mode, portrait, iPhone only) and **RideDeckWidgetsExtension** (Live Activity). `BASE_BUNDLE_ID` build setting = `com.yourname.ridedeck`; widget = `$(BASE_BUNDLE_ID).widgets`.
+- `RideDeck/App` – `RideDeckApp` (root TabView: Home, Ride, Garage, Trips, More) and `AppModel` (coordinator: recorder + navigation + dash + Live Activity, 1 Hz tick).
+- `RideDeck/Models/Models.swift` – SwiftData: Bike, Ride (track as JSON in external storage), MaintenanceItem, ServiceRecord, FuelEntry, Expense, Trip, DocumentItem, DashImage, EmergencyContact.
+- `RideDeck/Services` – AppSettings (UserDefaults keys in `SettingsKey`, Google key in Keychain, `Fmt` formatting), LocationService (shared CLLocationManager, background updates), RideRecorder, NotificationService.
+- `RideDeck/Navigation` – RoutesAPI (Google **Routes API** `computeRoutes`, `X-Goog-FieldMask`, `X-Ios-Bundle-Identifier` header; `PlannedRoute` carries query `stops` + friendly `names`), NavigationEngine (snaps GPS to the polyline, next maneuver, off-route → reroute; reuses a fresh preview route via `preplanned`), VoiceGuide (AVSpeech, ducks music), GoogleMapsLink (hand-off URLs), PlacesAPI (Places API (New) text search + Geocoding reverse geocode, REST), MapTiles (`MapTileStore`: Google **Map Tiles API** 2D roadmap tiles, dark style, session token in UserDefaults, cache in Caches/MapTiles/dark-v1, purged after 14 days; prefetches a corridor at z15+z16 when a route is set).
+- `RideDeck/Dash` – the Himalayan dash connection (see below).
+- `RideDeck/Views` – all SwiftUI screens. Ride tab = `RoutePlannerView` (Google map: tap/POI tap = destination, long-press = add stop, drag pins, search, route preview, Start navigation); also used as a sheet during a ride. `GoogleMapView` wraps `GMSMapView`; `MapsSDK.configureIfPossible()` gives the key to the SDK once per launch (RideDeckApp.init, Settings, planner). `Common.swift` has shared helpers (PhotoPickerButton, StatBox, DecimalField, DocumentScanner, MessageComposer, GPX export, TrackSketch).
+- `ThirdParty/` – Apache-2.0 notice + licence for better-dash. Keep these.
+
+## Owner's requirements (agreed)
+1. Himalayan 450 Tripper dash connection like the official app.
+2. Ride log, service/maintenance tracker, fuel & spending, trip planning, customizable dashboard with own images.
+3. Navigation must not need the phone screen on (battery/heat) – **the dash must keep working with the phone locked** (the main reason for the app). **Use Google for maps/routing only** – no Apple Maps/MapKit/CLGeocoder. Owner approved (2026-12-17) the Google map planner and a Google map on the dash; the key needs Routes API, Maps SDK for iOS, Map Tiles API, Places API (New), Geocoding API.
+4. Extras chosen: document wallet with expiry reminders, lock-screen ride stats (Live Activity), maintenance reminders, emergency SOS (Nepal: Police 100, Ambulance 102, Traffic 103).
+5. Dash screens: Google map with route (`DashScreen.routeSketch`, titled "Map"; heading-up, zoom 15–16.8 by speed, needs Google attribution drawn), turn arrow + distance, speed/time/trip stats, own images. Starting navigation switches the dash to the map.
+
+## Dash connection (experimental, NOT yet tested on the bike)
+Swift port of **better-dash** (github.com/OpenMotoDash/better-dash, Apache-2.0) – read its README/`tripper_app_like_nav.py` for protocol details.
+- Phone joins the dash Wi-Fi (`RE_xxxx`, password `12345678`); dash at `192.168.1.1`.
+- Control: UDP out to port 2000, listen on 2002. "K1G " packets with a rolling sequence byte after the magic and a length prefix (`K1GProtocol.swift`).
+- Pairing: dash sends RSA modulus (07 00) + exponent (07 03); phone replies with RSA-PKCS1(SSID ‖ random 32-byte AES key) = 128 bytes. **SSID must match exactly** – the user types it in Dash settings (reading the SSID needs an entitlement a free account may not have).
+- Then: nav context, empty lists, route card ×4, `q3c.g` projection heartbeat at the frame rate, `q3c.z2` start nav, 1 Hz active-nav TLVs (maneuver always `0x0B` "continue" – only known code), 1 Hz heartbeat (0044) + metadata (0030), ack `09 06 … 55` with L2, joystick events `09 00 00 01 {13 right,14 left,15 down,18 click}` acked and used to switch screens.
+- Video: 526×300 H.264 Baseline 4.1, CAVLC, ~4 fps, keyframe every second. Two encoders behind `DashVideoEncoder` (`DashVideo.swift`), chosen by `SettingsKey.dashEncoder`: **software (default)** = `SoftH264Core` (pure Swift CPU encoder: SPS/PPS byte-identical to VideoToolbox's `27420029ab404213f568`/`28ce3c80`, POC type 0, one slice, deblocking off, IDR = all Intra 4×4, P = P_Skip + Intra 4×4, simple QP rate control, ~250–500 kbit/s) – works with the phone locked; **hardware** = VideoToolbox (~200 kbit/s), which iOS stops while locked. RTP to dash port 5000, payload type 96, single-NAL or FU-A only (no STAP-A); on IDR send one compound payload `SPS + 00000001 + PPS + 00000001 + IDR`; SPS constraint byte forced to `0x00`.
+- iOS specifics: sockets bound to `en0` (IP_BOUND_IF=25). Mode "auto" tries broadcast `192.168.1.255` like the Mac code and falls back to unicast if iOS blocks broadcast (free accounts can't get the multicast entitlement). First connect triggers the Local Network permission prompt – reconnect after allowing.
+- Locked phone: the app keeps running in the background thanks to background location updates during a ride/navigation; rendering (CoreGraphics + cached tiles) and the software encoder only need CPU. Ride Mode (black screen) still exists but is optional.
+- Diagnostics: Dash screen → "Run protocol self-test" (compares packet bytes with the Python reference) and "Connection log" (shareable). Ask the owner for this log when debugging the dash.
+- `DashLink` threading: control sends are lock-protected; the receive thread handles packets directly (an earlier queue-based design deadlocked during pairing – don't reintroduce `queue.sync` on the receive path).
+
+## Google routing notes
+- Owner's key works. **Two-wheeler routing isn't offered in Nepal**: Google returns 200 with no routes. `RoutesAPI.computeRoute` falls back to `DRIVE` on HTTP 400 *and* on empty results (`RoutesAPIError.noRoute`).
+- Routes API Basic SKU (TRAFFIC_UNAWARE), polyline HIGH_QUALITY, waypoints accept addresses or "lat, lng".
+
+## Status / next steps
+- App installs and runs without crashing on the owner's iPhone.
+- Pending: first CI build of the map planner + Maps SDK package; first real test of the dash connection on the bike (get the connection log) – including whether the dash accepts the software-encoded stream and keeps going with the phone locked; tune dash layout/safe-area for the round TFT; then polish.
+- Ideas not built yet: mapping more dash maneuver codes (needs captures from the official app); motion-compensated P-frames in SoftH264Core if bitrate is a problem.
+- Reference repos the owner shared: github.com/devendrapali/better-dash (protocol, tile-map idea) and github.com/devendrapali/open-dash (no dash code any more – it removed all dash/projection features).

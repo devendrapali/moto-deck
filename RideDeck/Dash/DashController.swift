@@ -18,7 +18,7 @@ final class DashController: ObservableObject {
     }
 
     private var link: DashLink?
-    private var encoder: H264Encoder?          // only touched on videoQueue
+    private var encoder: DashVideoEncoder?     // only touched on videoQueue
     private var rtp: RTPSender?
     private let renderer = DashRenderer()
     private let videoQueue = DispatchQueue(label: "dash.video")
@@ -106,7 +106,12 @@ final class DashController: ObservableObject {
 
     private func startVideo() {
         fps = AppSettings.dashFPS
-        let enc = H264Encoder(fps: fps, bitrate: fps <= 4 ? 204_800 : 350_000)
+        let enc: DashVideoEncoder
+        if AppSettings.dashEncoder == "hardware" {
+            enc = H264Encoder(fps: fps, bitrate: fps <= 4 ? 204_800 : 350_000)
+        } else {
+            enc = SoftwareH264Encoder(fps: fps, bitrate: AppSettings.dashVideoKbps * 1000)
+        }
         guard let sender = RTPSender(ip: AppSettings.dashIP) else {
             log.add("ERROR: couldn't open the video socket")
             videoStatus = "Video socket error"
@@ -121,16 +126,16 @@ final class DashController: ObservableObject {
         }
         enc.onError = { [weak self] status in
             guard let self else { return }
-            self.log.add("Encoder error \(status) – iOS may block video encoding while the screen is locked")
+            self.log.add("Encoder error \(status) – iOS blocks the hardware encoder while the phone is locked. Use the software encoder (Dash settings).")
             self.videoQueue.async { self.encoder?.stop() }
             DispatchQueue.main.async {
-                self.videoStatus = "Paused – keep RideDeck open (Ride Mode) for the dash video"
+                self.videoStatus = "Paused – hardware encoder stopped (switch to Software in Dash settings)"
             }
         }
         let status = enc.start()
-        log.add(status == noErr ? "Video encoder started (\(fps) fps)" : "Video encoder failed to start: \(status)")
+        log.add(status == noErr ? "Video encoder started (\(enc.name), \(fps) fps)" : "Video encoder failed to start: \(status)")
         rtp = sender
-        videoStatus = status == noErr ? "Streaming" : "Encoder error \(status)"
+        videoStatus = status == noErr ? "Streaming (\(enc.name) encoder)" : "Encoder error \(status)"
         videoQueue.async {
             self.encoder = enc
             self.frameIndex = 0
@@ -161,7 +166,7 @@ final class DashController: ObservableObject {
         if status == noErr {
             log.add("Video encoder restarted")
             frameIndex = 0
-            DispatchQueue.main.async { self.videoStatus = "Streaming" }
+            DispatchQueue.main.async { self.videoStatus = "Streaming (\(enc.name) encoder)" }
         }
     }
 

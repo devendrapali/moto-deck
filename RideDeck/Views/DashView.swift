@@ -16,6 +16,10 @@ struct DashView: View {
     @AppStorage(SettingsKey.dashSafeInset) private var safeInset = 14.0
     @AppStorage(SettingsKey.dashReplyCommands) private var replyCommands = false
     @AppStorage(SettingsKey.dashHostname) private var hostname = "iPhone"
+    @AppStorage(SettingsKey.dashEncoder) private var encoderMode = "software"
+    @AppStorage(SettingsKey.dashVideoKbps) private var videoKbps = 500
+    @AppStorage(SettingsKey.dashMapTiles) private var mapTiles = true
+    @State private var tileCacheText = ""
 
     @State private var preview: UIImage?
     @State private var captionFor: DashImage?
@@ -120,13 +124,38 @@ struct DashView: View {
                 Text("The Wi-Fi name must match exactly – it is part of the pairing handshake. 4 fps is what the official app uses; drop back to 4 if the dash flickers. Try \"Answer extra dash commands\" if your firmware won't stay connected.")
             }
 
+            Section {
+                Picker("Video encoder", selection: $encoderMode) {
+                    Text("Software (works locked)").tag("software")
+                    Text("Hardware").tag("hardware")
+                }
+                if encoderMode == "software" {
+                    Stepper("Video quality: \(videoKbps) kbit/s", value: $videoKbps, in: 200...1500, step: 100)
+                }
+                Toggle("Google map on the dash", isOn: $mapTiles)
+                if !tileCacheText.isEmpty {
+                    LabeledContent("Downloaded map", value: tileCacheText)
+                }
+                Button("Delete downloaded map", role: .destructive) {
+                    MapTileStore.shared.clearCache()
+                    tileCacheText = MapTileStore.shared.cacheSizeText()
+                }
+            } header: {
+                Text("Video & map")
+            } footer: {
+                Text("The software encoder keeps the dash picture running with the phone locked in your pocket. The hardware encoder uses a little less battery but iOS pauses it when the screen locks. Lower the quality if the dash picture stutters. When navigation starts, map tiles along the route are downloaded (needs \"Map Tiles API\" on your Google key). Changes apply on the next connect.")
+            }
+
             Section("Troubleshooting") {
                 Button("Run protocol self-test") { dash.runSelfTest() }
                 NavigationLink("Connection log") { DashLogView() }
             }
         }
         .navigationTitle("Himalayan dash")
-        .onAppear { preview = dash.previewImage() }
+        .onAppear {
+            preview = dash.previewImage()
+            tileCacheText = MapTileStore.shared.cacheSizeText()
+        }
         .onReceive(previewTimer) { _ in preview = dash.previewImage() }
         .alert("Caption", isPresented: Binding(get: { captionFor != nil }, set: { if !$0 { captionFor = nil } })) {
             TextField("Caption", text: $captionText)

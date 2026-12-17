@@ -1,0 +1,111 @@
+import Foundation
+import CoreLocation
+
+struct PlaceResult: Identifiable, Equatable {
+    let id = UUID()
+    var name: String
+    var address: String
+    var coordinate: CLLocationCoordinate2D
+
+    static func == (a: PlaceResult, b: PlaceResult) -> Bool { a.id == b.id }
+}
+
+/// Google place search (Places API "New" Text Search) and reverse geocoding
+/// (Geocoding API) for the route planner map. Same key as routing.
+enum PlacesAPI {
+    enum PlacesError: LocalizedError {
+        case http(Int, String)
+        var errorDescription: String? {
+            switch self {
+            case .http(let code, let message): return "Google search error \(code): \(message)"
+            }
+        }
+    }
+
+    /// Finds places matching `query`, preferring results near `near`.
+    static func search(_ query: String, near: CLLocationCoordinate2D?) async throws -> [PlaceResult] {
+        let key = AppSettings.googleApiKey
+        guard !key.isEmpty else { throw RoutesAPIError.missingKey }
+        var body: [String: Any] = ["textQuery": query, "languageCode": "en"]
+        if let near {
+            body["locationBias"] = ["circle": ["center": ["latitude": near.latitude, "longitude": near.longitude],
+                                               "radius": 50_000.0]]
+        }
+        var req = URLRequest(url: URL(string: "https://places.googleapis.com/v1/places:searchText")!)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 15
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(key, forHTTPHeaderField: "X-Goog-Api-Key")
+        req.setValue("places.displayName,places.formattedAddress,places.location", forHTTPHeaderField: "X-Goog-FieldMask")
+        addBundleHeader(&req)
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        struct Response: Decodable {
+            struct Place: Decodable {
+                struct Name: Decodable { var text: String? }
+                struct Loc: Decodable { var latitude: Double?; var longitude: Double? }
+                var displayName: Name?
+                var formattedAddress: String?
+                var location: Loc?
+            }
+            var places: [Place]?
+        }
+        struct ErrorBody: Decodable {
+            struct Inner: Decodable { var message: String? }
+            var error: Inner?
+        }
+
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error?.message ?? ""
+            throw PlacesError.http(status, message.isEmpty ? "Enable \"Places API (New)\" for your key." : message)
+        }
+        let places = (try JSONDecoder().decode(Response.self, from: data).places) ?? []
+        return places.prefix(8).compactMap { p -> PlaceResult? in
+            guard let lat = p.location?.latitude, let lon = p.location?.longitude else { return nil }
+            return PlaceResult(name: p.displayName?.text ?? p.formattedAddress ?? "Place",
+                               address: p.formattedAddress ?? "",
+                               coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon))
+        }
+    }
+
+    /// Short name for a dropped pin, or nil if Google can't say.
+    static func reverseGeocode(_ c: CLLocationCoordinate2D) async -> String? {
+        let key = AppSettings.googleApiKey
+        guard !key.isEmpty else { return nil }
+        var comps = URLComponents(string: "https://maps.googleapis.com/maps/api/geocode/json")!
+        comps.queryItems = [
+            URLQueryItem(name: "latlng", value: String(format: "%.6f,%.6f", c.latitude, c.longitude)),
+            URLQueryItem(name: "language", value: "en"),
+            URLQueryItem(name: "key", value: key),
+        ]
+        var req = URLRequest(url: comps.url!)
+        req.timeoutInterval = 10
+        addBundleHeader(&req)
+        struct Response: Decodable {
+            struct Result: Decodable { var formatted_address: String? }
+            var results: [Result]?
+            var status: String?
+        }
+        guard let fetched = try? await URLSession.shared.data(for: req),
+              let parsed = try? JSONDecoder().decode(Response.self, from: fetched.0),
+              parsed.status == "OK",
+              let address = parsed.results?.first?.formatted_address else { return nil }
+        // "Thamel Marg, Kathmandu 44600, Nepal" → "Thamel Marg, Kathmandu"
+        let parts = address.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        let short = parts.prefix(2).map { $0.replacingOccurrences(of: #"\s*\d{5}$"#, with: "", options: .regularExpression) }
+        return short.joined(separator: ", ")
+    }
+
+    /// "27.717200, 85.324000" – the form RoutesAPI understands as a coordinate.
+    static func query(for c: CLLocationCoordinate2D) -> String {
+        String(format: "%.6f, %.6f", c.latitude, c.longitude)
+    }
+
+    private static func addBundleHeader(_ req: inout URLRequest) {
+        if let bundleID = Bundle.main.bundleIdentifier {
+            req.setValue(bundleID, forHTTPHeaderField: "X-Ios-Bundle-Identifier")
+        }
+    }
+}

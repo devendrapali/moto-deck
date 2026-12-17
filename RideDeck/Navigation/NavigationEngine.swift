@@ -39,13 +39,23 @@ final class NavigationEngine: ObservableObject {
 
     // MARK: Start / stop
 
+    /// Starts guidance. `names` are friendly stop names; `preplanned` is a
+    /// route already fetched for the preview (reused if it's fresh and starts
+    /// near the rider, to avoid a second Google request).
     @MainActor
-    func start(stops: [String]) async throws {
+    func start(stops: [String], names: [String]? = nil, preplanned: PlannedRoute? = nil) async throws {
         location.start(reason: "nav")
         isRouting = true
         defer { isRouting = false }
         let origin = try await currentCoordinate()
-        let planned = try await RoutesAPI.computeRoute(from: origin, stops: stops)
+        var planned: PlannedRoute
+        if let preplanned, preplanned.stops == stops, Date().timeIntervalSince(preplanned.createdAt) < 600,
+           let from = preplanned.origin, Geo.distance(from, origin) < 300 {
+            planned = preplanned
+        } else {
+            planned = try await RoutesAPI.computeRoute(from: origin, stops: stops)
+        }
+        if let names, names.count == stops.count { planned.names = names }
         apply(planned)
         if handlerID == nil {
             handlerID = location.addHandler { [weak self] loc in self?.update(with: loc) }
@@ -196,16 +206,19 @@ final class NavigationEngine: ObservableObject {
         lastReroute = Date()
         // Drop stops we've already passed.
         var remainingStops = route.stops
+        var remainingNames = route.names
         let passedLegs = route.legEndDistances.dropLast().filter { $0 < progressMeters + 60 }.count
         if passedLegs > 0 && passedLegs < remainingStops.count {
             remainingStops = Array(remainingStops.dropFirst(passedLegs))
+            if remainingNames.count > passedLegs { remainingNames = Array(remainingNames.dropFirst(passedLegs)) }
         }
         voice.speak("Rerouting.")
         Task { @MainActor in
             self.isRouting = true
             defer { self.isRouting = false }
             do {
-                let planned = try await RoutesAPI.computeRoute(from: here, stops: remainingStops)
+                var planned = try await RoutesAPI.computeRoute(from: here, stops: remainingStops)
+                if remainingNames.count == remainingStops.count { planned.names = remainingNames }
                 self.apply(planned)
             } catch {
                 self.lastError = error.localizedDescription

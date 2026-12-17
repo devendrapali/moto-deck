@@ -4,6 +4,10 @@ name: RideDeck
 options:
   deploymentTarget:
     iOS: "17.0"
+packages:
+  GoogleMaps:
+    url: https://github.com/googlemaps/ios-maps-sdk
+    majorVersion: 11.0.0
 settings:
   base:
     BASE_BUNDLE_ID: com.yourname.ridedeck
@@ -15,6 +19,7 @@ targets:
     sources: [RideDeck, Shared]
     dependencies:
       - target: RideDeckWidgetsExtension
+      - package: GoogleMaps
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BASE_BUNDLE_ID)

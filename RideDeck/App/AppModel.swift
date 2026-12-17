@@ -12,7 +12,8 @@ final class AppModel: ObservableObject {
     private let live = LiveActivityManager()
 
     @Published var selectedTab = 0
-    @Published var activeStops: [String] = []
+    @Published var activeStops: [String] = []      // friendly names (titles, Live Activity)
+    @Published var activeQueries: [String] = []    // what Google gets (address or "lat, lng")
     @Published var startError: String?
     @Published var isStarting = false
 
@@ -21,6 +22,16 @@ final class AppModel: ObservableObject {
     init() {
         nav.onRouteChanged = { [weak self] route in
             self?.dash.setRoute(route?.points ?? [])
+            if let points = route?.points, points.count > 1 {
+                // Download the dash map along the route while we still have signal.
+                Task.detached(priority: .utility) {
+                    let result = await MapTileStore.shared.prefetch(route: points)
+                    if result.needed > 0 {
+                        DashLog.shared.add("Map tiles: \(result.needed) along route, \(result.downloaded) downloaded, \(result.failed) failed")
+                    }
+                    if let error = MapTileStore.shared.lastError { DashLog.shared.add(error) }
+                }
+            }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             self?.tick()
@@ -32,39 +43,44 @@ final class AppModel: ObservableObject {
     // MARK: Ride lifecycle
 
     @MainActor
-    func startRide(stops: [String], navigate: Bool, connectDash: Bool) async {
+    func startRide(stops: [String], names: [String]? = nil, preplanned: PlannedRoute? = nil,
+                   navigate: Bool, connectDash: Bool) async {
         startError = nil
         isStarting = true
         defer { isStarting = false }
-        let cleanStops = stops.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        activeStops = cleanStops
+        let pairs = Self.clean(stops, names)
+        let cleanStops = pairs.map(\.0)
+        let cleanNames = pairs.map(\.1)
+        activeStops = cleanNames
+        activeQueries = cleanStops
 
         if !recorder.isRecording {
             recorder.start()
-            live.start(name: cleanStops.last.map { "To \($0)" } ?? "Ride", startDate: recorder.startDate ?? Date())
+            live.start(name: cleanNames.last.map { "To \($0)" } ?? "Ride", startDate: recorder.startDate ?? Date())
         }
         if navigate && !cleanStops.isEmpty {
             do {
-                try await nav.start(stops: cleanStops)
-                dash.screen = .navigation
+                try await nav.start(stops: cleanStops, names: cleanNames, preplanned: preplanned)
+                dash.screen = .routeSketch
             } catch {
                 startError = error.localizedDescription
             }
         }
         if connectDash && !dash.isActive {
-            dash.connect(routeTitle: cleanStops.last ?? "RideDeck")
+            dash.connect(routeTitle: cleanNames.last ?? "RideDeck")
         }
     }
 
     @MainActor
-    func navigate(to stops: [String]) async {
+    func navigate(to stops: [String], names: [String]? = nil, preplanned: PlannedRoute? = nil) async {
         startError = nil
-        let cleanStops = stops.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        guard !cleanStops.isEmpty else { return }
-        activeStops = cleanStops
+        let pairs = Self.clean(stops, names)
+        guard !pairs.isEmpty else { return }
+        activeStops = pairs.map(\.1)
+        activeQueries = pairs.map(\.0)
         do {
-            try await nav.start(stops: cleanStops)
-            dash.screen = .navigation
+            try await nav.start(stops: activeQueries, names: activeStops, preplanned: preplanned)
+            dash.screen = .routeSketch
         } catch {
             startError = error.localizedDescription
         }
@@ -73,6 +89,17 @@ final class AppModel: ObservableObject {
     func stopNavigation() {
         nav.stop()
         activeStops = []
+        activeQueries = []
+    }
+
+    /// Drops empty stops and pairs each query with its friendly name.
+    private static func clean(_ stops: [String], _ names: [String]?) -> [(String, String)] {
+        stops.enumerated().compactMap { i, raw in
+            let query = raw.trimmingCharacters(in: .whitespaces)
+            guard !query.isEmpty else { return nil }
+            let name = names.flatMap { i < $0.count ? $0[i].trimmingCharacters(in: .whitespaces) : nil } ?? ""
+            return (query, name.isEmpty ? query : name)
+        }
     }
 
     /// Ends the ride and saves it. Returns the saved ride.
@@ -83,6 +110,7 @@ final class AppModel: ObservableObject {
         dash.disconnect()
         live.end()
         activeStops = []
+        activeQueries = []
         guard let draft = recorder.finish(destination: destination) else { return nil }
         guard draft.distanceMeters > 50 else { return nil }   // ignore accidental starts
 

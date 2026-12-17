@@ -18,15 +18,17 @@ jobs:
       - name: Compile (no code signing – Sideloadly signs it)
         run: |
           set -o pipefail
-          xcodebuild -project RideDeck.xcodeproj -target RideDeck \
-            -configuration Release -sdk iphoneos \
+          xcodebuild -project RideDeck.xcodeproj -scheme RideDeck \
+            -configuration Release -sdk iphoneos -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee build.log
 
       - name: Package RideDeck.ipa
         run: |
           mkdir -p Payload
-          cp -R build/Release-iphoneos/RideDeck.app Payload/
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/RideDeck.app Payload/
           zip -qry RideDeck.ipa Payload
 
       - uses: actions/upload-artifact@v4

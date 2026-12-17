@@ -16,6 +16,9 @@ enum SettingsKey {
     static let dashReplyCommands = "dashReplyCommands"
     static let dashHostname = "dashHostname"
     static let dashAutoConnect = "dashAutoConnect"
+    static let dashEncoder = "dashEncoder"          // "software" (works locked) or "hardware"
+    static let dashVideoKbps = "dashVideoKbps"
+    static let dashMapTiles = "dashMapTiles"
     static let dashTiles = "dashboardTiles"
     static let googleKeyName = "googleMapsApiKey"
 }
@@ -40,6 +43,13 @@ enum AppSettings {
     }
     static var dashSafeInset: Double { d.object(forKey: SettingsKey.dashSafeInset) as? Double ?? 14 }
     static var dashReplyCommands: Bool { d.bool(forKey: SettingsKey.dashReplyCommands) }
+    static var dashEncoder: String { d.string(forKey: SettingsKey.dashEncoder) ?? "software" }
+    static var dashVideoKbps: Int {
+        let v = d.integer(forKey: SettingsKey.dashVideoKbps)
+        return v == 0 ? 500 : min(max(v, 150), 2000)
+    }
+    /// Download Google map tiles along the route for the dash map.
+    static var dashMapTiles: Bool { d.object(forKey: SettingsKey.dashMapTiles) as? Bool ?? true }
     static var dashHostname: String {
         let v = d.string(forKey: SettingsKey.dashHostname) ?? ""
         return v.isEmpty ? "iPhone" : v

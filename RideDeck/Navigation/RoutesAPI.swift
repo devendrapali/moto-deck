@@ -85,10 +85,13 @@ struct PlannedRoute {
     var legEndDistances: [Double]  // where each leg (stop) ends
     var distanceMeters: Double
     var durationSeconds: Double
-    var stops: [String]
+    var stops: [String]            // what was sent to Google (address or "lat, lng")
     var travelMode: String
+    var names: [String] = []       // friendly names for the stops, if known
+    var createdAt = Date()
+    var origin: CLLocationCoordinate2D?
 
-    var destinationName: String { stops.last ?? "Destination" }
+    var destinationName: String { names.last ?? stops.last ?? "Destination" }
 }
 
 enum RoutesAPIError: LocalizedError {
@@ -196,7 +199,9 @@ enum RoutesAPI {
         guard let route = try JSONDecoder().decode(Response.self, from: data).routes?.first else {
             throw RoutesAPIError.noRoute
         }
-        return build(route: route, stops: stops, travelMode: travelMode)
+        var planned = build(route: route, stops: stops, travelMode: travelMode)
+        planned.origin = origin
+        return planned
     }
 
     private static func build(route: Route, stops: [String], travelMode: String) -> PlannedRoute {
