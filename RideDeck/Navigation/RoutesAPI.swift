@@ -143,7 +143,6 @@ enum RoutesAPI {
             // In some countries Google answers "OK" with no two-wheeler route.
             return try await request(origin: origin, stops: stops, travelMode: "DRIVE")
         }
-        }
     }
 
     private static func waypoint(_ text: String) -> [String: Any] {
