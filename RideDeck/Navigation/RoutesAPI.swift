@@ -139,6 +139,10 @@ enum RoutesAPI {
             // Two-wheeler routing isn't available everywhere – fall back to driving.
             _ = msg
             return try await request(origin: origin, stops: stops, travelMode: "DRIVE")
+        } catch RoutesAPIError.noRoute where mode == "TWO_WHEELER" {
+            // In some countries Google answers "OK" with no two-wheeler route.
+            return try await request(origin: origin, stops: stops, travelMode: "DRIVE")
+        }
         }
     }
 
