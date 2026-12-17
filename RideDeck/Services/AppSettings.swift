@@ -28,7 +28,7 @@ enum AppSettings {
 
     static var currency: String { d.string(forKey: SettingsKey.currency) ?? "Rs" }
     static var travelMode: String { d.string(forKey: SettingsKey.travelMode) ?? "TWO_WHEELER" }
-    static var voiceGuidance: Bool { d.object(forKey: SettingsKey.voiceGuidance) as? Bool ?? true }
+    static var voiceGuidance: Bool { d.object(forKey: SettingsKey.voiceGuidance) as? Bool ?? false }   // off unless turned on
     static var autoOdometer: Bool { d.object(forKey: SettingsKey.autoOdometer) as? Bool ?? true }
 
     static var dashSSID: String { d.string(forKey: SettingsKey.dashSSID) ?? "" }

@@ -5,7 +5,7 @@ import UIKit
 struct SettingsView: View {
     @AppStorage(SettingsKey.currency) private var currency = "Rs"
     @AppStorage(SettingsKey.travelMode) private var travelMode = "TWO_WHEELER"
-    @AppStorage(SettingsKey.voiceGuidance) private var voice = true
+    @AppStorage(SettingsKey.voiceGuidance) private var voice = false
     @AppStorage(SettingsKey.autoOdometer) private var autoOdometer = true
     @AppStorage(SettingsKey.walletLock) private var walletLock = false
     @EnvironmentObject private var location: LocationService
@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var apiKey = AppSettings.googleApiKey
     @State private var keyStatus: String?
     @State private var testing = false
+    @State private var apiChecks: [GoogleKeyCheck.Result] = []
 
     var body: some View {
         Form {
@@ -32,6 +33,16 @@ struct SettingsView: View {
                 .disabled(apiKey.isEmpty || testing)
                 if let keyStatus {
                     Text(keyStatus).font(.footnote).foregroundStyle(keyStatus.hasPrefix("✓") ? .green : .red)
+                }
+                ForEach(apiChecks) { check in
+                    Text("\(check.ok ? "✓" : "✗") \(check.api) (\(check.usedFor)): \(check.detail)")
+                        .font(.footnote)
+                        .foregroundStyle(check.ok ? .green : .red)
+                }
+                if !apiChecks.isEmpty {
+                    Text("Maps SDK for iOS (the map on the phone) can't be tested here. If the planner map is grey with no roads, enable it for this key.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 Picker("Route type", selection: $travelMode) {
                     Text("Two-wheeler").tag("TWO_WHEELER")
@@ -78,6 +89,7 @@ struct SettingsView: View {
         AppSettings.googleApiKey = apiKey
         MapsSDK.configureIfPossible()
         testing = true
+        apiChecks = []
         defer { testing = false }
         // A tiny Kathmandu → Bhaktapur request to check the key works.
         let origin = CLLocationCoordinate2D(latitude: 27.7172, longitude: 85.3240)
@@ -87,5 +99,6 @@ struct SettingsView: View {
         } catch {
             keyStatus = error.localizedDescription
         }
+        apiChecks = await GoogleKeyCheck.runAll()
     }
 }
