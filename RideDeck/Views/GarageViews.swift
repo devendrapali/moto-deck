@@ -184,7 +184,7 @@ struct MaintenanceEditView: View {
             } header: {
                 Text("Interval")
             } footer: {
-                Text("Set either to 0 to ignore it. Whichever comes first triggers the reminder.")
+                Text("\(Self.monthsHint(intervalDays))Set either to 0 to ignore it. Whichever comes first triggers the reminder.")
             }
             Section("Last done") {
                 DecimalField(title: "At odometer", value: $item.lastDoneKm, suffix: "km")
@@ -218,6 +218,17 @@ struct MaintenanceEditView: View {
                 .disabled(item.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
+    }
+}
+
+extension MaintenanceEditView {
+    /// "182 days ≈ 6 months. " – the time interval is entered in days.
+    static func monthsHint(_ days: Double) -> String {
+        guard days >= 28 else { return "" }
+        let months: Double = days / 30.44
+        let rounded: Double = (months * 2).rounded() / 2
+        let text: String = rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", rounded)
+        return "\(Int(days)) days ≈ \(text) month\(rounded == 1 ? "" : "s"). "
     }
 }
 

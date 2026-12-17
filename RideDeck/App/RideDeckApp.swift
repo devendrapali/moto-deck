@@ -55,6 +55,7 @@ struct RootView: View {
     }
 
     private func bootstrap() {
+        let versionKey = "maintenanceSuggestionsVersion"
         if bikes.isEmpty {
             context.insert(Bike())
             for item in MaintenanceItem.defaults(odometer: 0) {
@@ -62,6 +63,18 @@ struct RootView: View {
                 NotificationService.scheduleMaintenance(item)
             }
             try? context.save()
+            UserDefaults.standard.set(MaintenanceItem.suggestionsVersion, forKey: versionKey)
+        } else if UserDefaults.standard.integer(forKey: versionKey) < MaintenanceItem.suggestionsVersion {
+            // Once per new suggestion list: add the items this install is missing.
+            let existing: [MaintenanceItem] = (try? context.fetch(FetchDescriptor<MaintenanceItem>())) ?? []
+            let odometer: Double = bikes.first?.odometerKm ?? 0
+            for item in MaintenanceItem.upgrade(existing: existing, odometer: odometer) {
+                context.insert(item)
+            }
+            try? context.save()
+            let all: [MaintenanceItem] = (try? context.fetch(FetchDescriptor<MaintenanceItem>())) ?? []
+            for item in all { NotificationService.scheduleMaintenance(item) }
+            UserDefaults.standard.set(MaintenanceItem.suggestionsVersion, forKey: versionKey)
         }
         NotificationService.requestPermission()
         LocationService.shared.requestPermission()

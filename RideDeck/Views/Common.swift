@@ -98,23 +98,69 @@ struct StatBox: View {
     }
 }
 
+/// Number entry. A zero value shows as a grey "0" placeholder, so typing
+/// replaces it; tapping a filled field selects the number so typing
+/// replaces it too. Leaving the field empty stores 0.
 struct DecimalField: View {
     var title: String
     @Binding var value: Double
     var suffix: String = ""
 
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
     var body: some View {
         HStack {
             Text(title)
             Spacer()
-            TextField("0", value: $value, format: .number)
+            TextField("0", text: $text)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: 140)
+                .focused($focused)
+                .onChange(of: text) { _, newText in
+                    if focused { value = Self.parse(newText) }
+                }
+                .onChange(of: focused) { _, isFocused in
+                    if isFocused {
+                        // Select the whole number so the first key press replaces it.
+                        DispatchQueue.main.async {
+                            UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
+                        }
+                    } else {
+                        text = Self.display(value)
+                    }
+                }
+                .onChange(of: value) { _, newValue in
+                    // Changed elsewhere (e.g. "Done today"): show it unless typing.
+                    if !focused, Self.parse(text) != newValue { text = Self.display(newValue) }
+                }
+                .onAppear { text = Self.display(value) }
             if !suffix.isEmpty {
                 Text(suffix).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private static let formatter: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.usesGroupingSeparator = false
+        f.maximumFractionDigits = 3
+        return f
+    }()
+
+    /// Empty for 0, so the placeholder shows.
+    static func display(_ value: Double) -> String {
+        value == 0 ? "" : (formatter.string(from: NSNumber(value: value)) ?? String(value))
+    }
+
+    /// Empty or unreadable text counts as 0. Accepts "." or "," as the decimal mark.
+    static func parse(_ text: String) -> Double {
+        let trimmed: String = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return 0 }
+        if let n = formatter.number(from: trimmed) { return n.doubleValue }
+        return Double(trimmed.replacingOccurrences(of: ",", with: ".")) ?? 0
     }
 }
 

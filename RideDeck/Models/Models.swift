@@ -121,19 +121,86 @@ final class MaintenanceItem {
         return max(0, p)
     }
 
+    /// A suggested item: a starting point the owner edits in the app.
+    struct Suggestion {
+        var name: String
+        var intervalKm: Double
+        var intervalDays: Int
+        var notes: String
+    }
+
+    /// Bump when `suggestions` gains items, so existing installs get them once.
+    static let suggestionsVersion = 2
+
+    /// The owner's workshop services every 5,000 km or 6 months (the manual
+    /// says 10,000 km / 12 months). Longer intervals are from the Himalayan 450
+    /// owner's manual, "Periodical maintenance". All editable per item.
+    static let suggestions: [Suggestion] = [
+        Suggestion(name: "Periodic service", intervalKm: 5_000, intervalDays: 182,
+                   notes: "Regular workshop service. The manual says 10,000 km / 12 months."),
+        Suggestion(name: "Engine oil", intervalKm: 5_000, intervalDays: 182,
+                   notes: "Replace. Check the level every 1,000 km and top up."),
+        Suggestion(name: "Engine oil filter", intervalKm: 5_000, intervalDays: 182,
+                   notes: "Replace with the engine oil."),
+        Suggestion(name: "Spark plug", intervalKm: 40_000, intervalDays: 1_460,
+                   notes: "Replace. Manual: inspect at 20,000 km, replace at 40,000 km / 48 months."),
+        Suggestion(name: "Air filter", intervalKm: 10_000, intervalDays: 365,
+                   notes: "Replace the element and cover O-ring. Replace sooner after dusty riding."),
+        Suggestion(name: "Air filter clean", intervalKm: 5_000, intervalDays: 0,
+                   notes: "Clean more often in dusty conditions."),
+        Suggestion(name: "Coolant", intervalKm: 30_000, intervalDays: 1_095,
+                   notes: "Replace. Check the expansion tank level every 1,000 km and top up."),
+        Suggestion(name: "Throttle body", intervalKm: 40_000, intervalDays: 1_460,
+                   notes: "Clean with a dry microfibre cloth only. The manual prohibits throttle body cleaners or solvents."),
+        Suggestion(name: "Clutch cable", intervalKm: 1_000, intervalDays: 0,
+                   notes: "Adjust lever free play every 1,000 km; inspect at each service. Lubricate the lever pivots."),
+        Suggestion(name: "Brake pads", intervalKm: 5_000, intervalDays: 182,
+                   notes: "Inspect front and rear at each service; replace when worn."),
+        Suggestion(name: "Brake fluid", intervalKm: 20_000, intervalDays: 730,
+                   notes: "Replace front and rear (manual: every 20,000 km / 24 months)."),
+        Suggestion(name: "Chain and sprocket", intervalKm: 5_000, intervalDays: 182,
+                   notes: "Inspect wear at each service; replace chain and sprockets together when worn."),
+        Suggestion(name: "Chain clean & lube", intervalKm: 500, intervalDays: 0,
+                   notes: "Also after riding in wet, dusty or muddy conditions."),
+        Suggestion(name: "Chain slack check", intervalKm: 1_000, intervalDays: 0, notes: ""),
+        Suggestion(name: "Tyre pressure check", intervalKm: 0, intervalDays: 14, notes: ""),
+    ]
+
     static func defaults(odometer: Double) -> [MaintenanceItem] {
-        // Starting points only – check the owner's manual for your bike
-        // and edit these in the app.
-        [
-            MaintenanceItem(name: "Periodic service", intervalKm: 10_000, intervalDays: 365, lastDoneKm: odometer),
-            MaintenanceItem(name: "Engine oil & filter", intervalKm: 10_000, intervalDays: 365, lastDoneKm: odometer),
-            MaintenanceItem(name: "Chain clean & lube", intervalKm: 500, intervalDays: 0, lastDoneKm: odometer),
-            MaintenanceItem(name: "Chain slack check", intervalKm: 1_000, intervalDays: 0, lastDoneKm: odometer),
-            MaintenanceItem(name: "Tyre pressure check", intervalKm: 0, intervalDays: 14, lastDoneKm: odometer),
-            MaintenanceItem(name: "Air filter clean", intervalKm: 5_000, intervalDays: 0, lastDoneKm: odometer),
-            MaintenanceItem(name: "Brake fluid", intervalKm: 0, intervalDays: 730, lastDoneKm: odometer),
-            MaintenanceItem(name: "Coolant", intervalKm: 0, intervalDays: 730, lastDoneKm: odometer),
+        suggestions.map { make($0, odometer: odometer) }
+    }
+
+    private static func make(_ s: Suggestion, odometer: Double) -> MaintenanceItem {
+        MaintenanceItem(name: s.name, intervalKm: s.intervalKm, intervalDays: s.intervalDays,
+                        lastDoneKm: odometer, notes: s.notes)
+    }
+
+    /// For installs seeded with an older list: returns the suggested items
+    /// whose names aren't in the list yet (nothing is removed or renamed),
+    /// and moves items still on an old default interval to the new one.
+    static func upgrade(existing: [MaintenanceItem], odometer: Double) -> [MaintenanceItem] {
+        // Old defaults that were never edited: name → (old km, old days).
+        let oldDefaults: [String: (Double, Int)] = [
+            "periodic service": (10_000, 365),
+            "engine oil & filter": (10_000, 365),
+            "brake fluid": (0, 730),
+            "coolant": (0, 730),
         ]
+        let byName: [String: Suggestion] = Dictionary(
+            suggestions.map { ($0.name.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
+        for item in existing {
+            let key: String = item.name.trimmingCharacters(in: .whitespaces).lowercased()
+            guard let old = oldDefaults[key], item.intervalKm == old.0, item.intervalDays == old.1 else { continue }
+            let target: Suggestion? = key == "engine oil & filter" ? byName["engine oil"] : byName[key]
+            guard let target else { continue }
+            item.intervalKm = target.intervalKm
+            item.intervalDays = target.intervalDays
+            item.kmReminderSent = false
+        }
+        let have = Set(existing.map { $0.name.trimmingCharacters(in: .whitespaces).lowercased() })
+        return suggestions
+            .filter { !have.contains($0.name.lowercased()) }
+            .map { make($0, odometer: odometer) }
     }
 }
 

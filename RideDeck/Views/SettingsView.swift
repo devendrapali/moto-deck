@@ -60,6 +60,7 @@ struct SettingsView: View {
                 TextField("Currency symbol", text: $currency)
                 Toggle("Lock wallet with Face ID", isOn: $walletLock)
                 Button("Allow notifications") { NotificationService.requestPermission() }
+                LabeledContent("App version", value: Self.appVersion)
             }
         }
         .navigationTitle("Settings")
@@ -83,6 +84,14 @@ struct SettingsView: View {
             .contextMenu {
                 Button("Copy") { UIPasteboard.general.string = Bundle.main.bundleIdentifier }
             }
+    }
+
+    /// "1.0.24 (24)" – set by the GitHub build from its run number.
+    private static var appVersion: String {
+        let info: [String: Any] = Bundle.main.infoDictionary ?? [:]
+        let version: String = (info["CFBundleShortVersionString"] as? String) ?? "?"
+        let build: String = (info["CFBundleVersion"] as? String) ?? "?"
+        return "\(version) (\(build))"
     }
 
     private static func checkLine(_ check: GoogleKeyCheck.Result) -> String {

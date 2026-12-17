@@ -68,7 +68,7 @@ struct TripDetailView: View {
                         model.selectedTab = 1
                     }
                 } label: {
-                    Label("Ride it now (dash + voice)", systemImage: "play.fill")
+                    Label("Ride it now with the dash", systemImage: "play.fill")
                 }
                 .disabled(trip.stops.isEmpty || model.isRiding)
 

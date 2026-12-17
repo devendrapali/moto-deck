@@ -5,11 +5,21 @@ on:
   push:
     branches: [main]
 
+# Each build gets its own version: APP_VERSION plus GitHub's run number,
+# e.g. 1.0.24. Change APP_VERSION (e.g. to "1.1") for a bigger release.
+env:
+  APP_VERSION: "1.0"
+
 jobs:
   build:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Work out the version
+        run: |
+          echo "VERSION=${APP_VERSION}.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -23,18 +33,19 @@ jobs:
             -derivedDataPath build/DerivedData \
             -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             build 2>&1 | tee build.log
 
-      - name: Package RideDeck.ipa
+      - name: Package the IPA
         run: |
           mkdir -p Payload
           cp -R build/DerivedData/Build/Products/Release-iphoneos/RideDeck.app Payload/
-          zip -qry RideDeck.ipa Payload
+          zip -qry "RideDeck-${VERSION}.ipa" Payload
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RideDeck-ipa
-          path: RideDeck.ipa
+          name: RideDeck-ipa-${{ env.VERSION }}
+          path: RideDeck-${{ env.VERSION }}.ipa
 
       - name: Collect compile errors
         if: failure()
@@ -44,7 +55,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: build-errors
+          name: build-errors-${{ env.VERSION }}
           path: |
             errors.txt
             build.log
