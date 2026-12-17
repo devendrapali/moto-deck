@@ -92,10 +92,23 @@ enum PlacesAPI {
               let parsed = try? JSONDecoder().decode(Response.self, from: fetched.0),
               parsed.status == "OK",
               let address = parsed.results?.first?.formatted_address else { return nil }
-        // "Thamel Marg, Kathmandu 44600, Nepal" → "Thamel Marg, Kathmandu"
-        let parts = address.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        let short = parts.prefix(2).map { $0.replacingOccurrences(of: #"\s*\d{5}$"#, with: "", options: .regularExpression) }
-        return short.joined(separator: ", ")
+        return shortName(address)
+    }
+
+    /// "Thamel Marg, Kathmandu 44600, Nepal" → "Thamel Marg, Kathmandu";
+    /// "M933+8HQ, Buddha Tole Marg, Lalitpur 44700, Nepal" → "Buddha Tole Marg, Lalitpur"
+    /// (Google puts a Plus Code first where a spot has no street address).
+    static func shortName(_ address: String) -> String {
+        let plusCode = #"^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{0,3}\s*"#
+        let parts: [String] = address.split(separator: ",")
+            .map { (part: Substring) -> String in
+                part.trimmingCharacters(in: .whitespaces)
+                    .replacingOccurrences(of: plusCode, with: "", options: .regularExpression)
+                    .replacingOccurrences(of: #"\s*\d{5}$"#, with: "", options: .regularExpression)
+            }
+            .filter { !$0.isEmpty }
+        let short = parts.prefix(2).joined(separator: ", ")
+        return short.isEmpty ? address : short
     }
 
     /// "27.717200, 85.324000" – the form RoutesAPI understands as a coordinate.

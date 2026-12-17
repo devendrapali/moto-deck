@@ -34,16 +34,7 @@ struct SettingsView: View {
                 if let keyStatus {
                     Text(keyStatus).font(.footnote).foregroundStyle(keyStatus.hasPrefix("✓") ? .green : .red)
                 }
-                ForEach(apiChecks) { check in
-                    Text("\(check.ok ? "✓" : "✗") \(check.api) (\(check.usedFor)): \(check.detail)")
-                        .font(.footnote)
-                        .foregroundStyle(check.ok ? .green : .red)
-                }
-                if !apiChecks.isEmpty {
-                    Text("Maps SDK for iOS (the map on the phone) can't be tested here. If the planner map is grey with no roads, enable it for this key.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                keyDiagnostics
                 Picker("Route type", selection: $travelMode) {
                     Text("Two-wheeler").tag("TWO_WHEELER")
                     Text("Car (driving)").tag("DRIVE")
@@ -52,7 +43,7 @@ struct SettingsView: View {
             } header: {
                 Text("Google navigation")
             } footer: {
-                Text("In Google Cloud Console: create a project and enable \"Routes API\", \"Maps SDK for iOS\" (the map), \"Map Tiles API\" (the dash map), \"Places API (New)\" (search) and \"Geocoding API\" (names for dropped pins). Create an API key and (recommended) restrict it to iOS apps with this app's bundle ID. Two-wheeler routing falls back to car routing where Google doesn't offer it. The key is stored in the iPhone Keychain; after changing an existing key, restart the app.")
+                Text("In Google Cloud Console: create a project and enable \"Routes API\", \"Maps SDK for iOS\" (the map), \"Map Tiles API\" (the dash map), \"Places API (New)\" (search) and \"Geocoding API\" (names for dropped pins). Create an API key and (recommended) restrict it to iOS apps with the \"App bundle ID\" shown above (Sideloadly may change it from the project's com.yourname.ridedeck). Two-wheeler routing falls back to car routing where Google doesn't offer it. The key is stored in the iPhone Keychain; after changing an existing key, restart the app.")
             }
 
             Section("Riding") {
@@ -73,6 +64,30 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .onDisappear { AppSettings.googleApiKey = apiKey }
+    }
+
+    @ViewBuilder
+    private var keyDiagnostics: some View {
+        ForEach(apiChecks) { (check: GoogleKeyCheck.Result) in
+            Text(Self.checkLine(check))
+                .font(.footnote)
+                .foregroundStyle(check.ok ? Color.green : Color.red)
+        }
+        if !apiChecks.isEmpty {
+            Text("Maps SDK for iOS (the map on the phone) can't be tested here. If the planner map is grey with no roads, enable it for this key.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        LabeledContent("App bundle ID", value: Bundle.main.bundleIdentifier ?? "unknown")
+            .textSelection(.enabled)
+            .contextMenu {
+                Button("Copy") { UIPasteboard.general.string = Bundle.main.bundleIdentifier }
+            }
+    }
+
+    private static func checkLine(_ check: GoogleKeyCheck.Result) -> String {
+        let mark: String = check.ok ? "✓" : "✗"
+        return "\(mark) \(check.api) (\(check.usedFor)): \(check.detail)"
     }
 
     private var locationText: String {
