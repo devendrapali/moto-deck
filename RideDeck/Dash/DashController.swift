@@ -56,6 +56,7 @@ final class DashController: ObservableObject {
             return
         }
         UIDevice.current.isBatteryMonitoringEnabled = true
+        log.beginSession()
         let config = DashLink.Config(ssid: ssid, dashIP: AppSettings.dashIP, mode: AppSettings.dashMode,
                                      hostname: AppSettings.dashHostname,
                                      routeTitle: routeTitle.isEmpty ? "RideDeck" : routeTitle,
@@ -84,6 +85,7 @@ final class DashController: ObservableObject {
         link?.stop()
         link = nil
         state = .idle
+        log.endSession()
     }
 
     private func linkChanged(_ newState: DashLink.State, _ msg: String?) {
@@ -119,6 +121,7 @@ final class DashController: ObservableObject {
         }
         enc.onAccessUnit = { [weak self] au in
             sender.send(au)
+            if sender.framesSent % 60 == 0 { DashLog.shared.add(sender.statsLine()) }
             if au.isKeyframe, let self {
                 let frames = sender.framesSent
                 DispatchQueue.main.async { self.framesSent = frames }
@@ -225,16 +228,19 @@ final class DashController: ObservableObject {
 
     func setImages(_ list: [(Data, String)]) {
         let target = DashRenderer.size
+        // Crop each picture to fill the whole dash frame (no black bars).
         let prepared: [(UIImage, String)] = list.compactMap { data, caption in
-            guard let image = UIImage(data: data) else { return nil }
-            let scale = min(target.width / image.size.width, target.height / image.size.height, 1)
+            guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
+            let scale = max(target.width / image.size.width, target.height / image.size.height)
             let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            let origin = CGPoint(x: (target.width - size.width) / 2, y: (target.height - size.height) / 2)
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
-            let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-                image.draw(in: CGRect(origin: .zero, size: size))
+            format.opaque = true
+            let filled = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+                image.draw(in: CGRect(origin: origin, size: size))
             }
-            return (small, caption)
+            return (filled, caption)
         }
         images = prepared
         if imageIndex >= images.count { imageIndex = 0 }
@@ -280,28 +286,38 @@ final class DashController: ObservableObject {
 
     // MARK: Diagnostics
 
-    func runSelfTest() {
-        log.add("Protocol self-test:")
-        for line in K1G.selfTest() { log.add(line) }
+    /// Checks packet bytes against the Python reference and RSA on this phone.
+    /// Returns the result lines (each starts with PASS or FAIL) and logs them.
+    @discardableResult
+    func runSelfTest() -> [String] {
+        var results = K1G.selfTest()
         do {
             // A throwaway 1024-bit key proves RSA encryption works on this phone.
             let attrs: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
                                         kSecAttrKeySizeInBits as String: 1024]
             var error: Unmanaged<CFError>?
-            guard let priv = SecKeyCreateRandomKey(attrs as CFDictionary, &error),
-                  let pub = SecKeyCopyPublicKey(priv),
-                  let der = SecKeyCopyExternalRepresentation(pub, &error) as Data? else {
-                log.add("FAIL RSA key generation")
-                return
+            if let priv = SecKeyCreateRandomKey(attrs as CFDictionary, &error),
+               let pub = SecKeyCopyPublicKey(priv),
+               let der = SecKeyCopyExternalRepresentation(pub, &error) as Data? {
+                // PKCS#1 DER: SEQUENCE { INTEGER n, INTEGER e } – pull n and e back out.
+                let (n, e) = try Self.parseRSAPublicKey([UInt8](der))
+                let ct = try K1G.encryptSessionKey(ssid: "RE_TEST", modulusHex: K1G.hex(n), exponentHex: K1G.hex(e),
+                                                   aesKey: K1G.randomKey())
+                results.append(ct.count == 128 ? "PASS RSA session key (128 bytes)" : "FAIL RSA size \(ct.count)")
+            } else {
+                results.append("FAIL RSA key generation")
             }
-            // PKCS#1 DER: SEQUENCE { INTEGER n, INTEGER e } – pull n and e back out.
-            let (n, e) = try Self.parseRSAPublicKey([UInt8](der))
-            let ct = try K1G.encryptSessionKey(ssid: "RE_TEST", modulusHex: K1G.hex(n), exponentHex: K1G.hex(e),
-                                               aesKey: K1G.randomKey())
-            log.add(ct.count == 128 ? "PASS RSA session key (128 bytes)" : "FAIL RSA size \(ct.count)")
         } catch {
-            log.add("FAIL RSA: \(error.localizedDescription)")
+            results.append("FAIL RSA: \(error.localizedDescription)")
         }
+        // The encoder must produce a decodable keyframe of the right size.
+        let core = SoftH264Core(width: 526, height: 300)
+        let idr = core.encode(forceIDR: true)
+        results.append(idr.isIDR && idr.nal.count > 100 ? "PASS video encoder (keyframe \(idr.nal.count) bytes)"
+                                                         : "FAIL video encoder")
+        log.add("Protocol self-test:")
+        for line in results { log.add(line) }
+        return results
     }
 
     private static func parseRSAPublicKey(_ der: [UInt8]) throws -> ([UInt8], [UInt8]) {

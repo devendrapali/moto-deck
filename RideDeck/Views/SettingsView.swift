@@ -14,6 +14,8 @@ struct SettingsView: View {
     @State private var keyStatus: String?
     @State private var testing = false
     @State private var apiChecks: [GoogleKeyCheck.Result] = []
+    @State private var notificationStatus = ""
+    @State private var notificationAlert: String?
 
     var body: some View {
         Form {
@@ -59,12 +61,27 @@ struct SettingsView: View {
             Section("General") {
                 TextField("Currency symbol", text: $currency)
                 Toggle("Lock wallet with Face ID", isOn: $walletLock)
-                Button("Allow notifications") { NotificationService.requestPermission() }
+                LabeledContent("Notifications", value: notificationStatus)
+                Button("Allow notifications") {
+                    Task { await allowNotifications() }
+                }
+                if notificationStatus.hasPrefix("Off") {
+                    Button("Open iPhone Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                }
                 LabeledContent("App version", value: Self.appVersion)
             }
         }
         .navigationTitle("Settings")
         .onDisappear { AppSettings.googleApiKey = apiKey }
+        .task { notificationStatus = await NotificationService.statusText() }
+        .alert("Notifications", isPresented: Binding(get: { notificationAlert != nil },
+                                                     set: { if !$0 { notificationAlert = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(notificationAlert ?? "")
+        }
     }
 
     @ViewBuilder
@@ -105,6 +122,19 @@ struct SettingsView: View {
         case .authorizedWhenInUse: return "While using (OK)"
         case .denied, .restricted: return "Denied"
         default: return "Not asked yet"
+        }
+    }
+
+    @MainActor
+    private func allowNotifications() async {
+        let allowed = await NotificationService.requestPermissionResult()
+        notificationStatus = await NotificationService.statusText()
+        if allowed {
+            NotificationService.notifyNow(id: "test-notification", title: "RideDeck",
+                                          body: "Notifications work. You'll get service and document reminders like this.")
+            notificationAlert = "Notifications are on. A test notification arrives in a few seconds – lock the phone or go to the Home Screen to see it."
+        } else {
+            notificationAlert = "Notifications are off for RideDeck. Tap \"Open iPhone Settings\", then Notifications → Allow Notifications."
         }
     }
 

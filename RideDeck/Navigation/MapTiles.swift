@@ -41,6 +41,9 @@ final class MapTileStore {
     private var inFlight = Set<Key>()
     private var failed: [Key: Date] = [:]
     private let urlSession: URLSession
+    /// Separate connections for tiles the dash needs right now, so they
+    /// don't wait behind the route prefetch.
+    private let urgentSession: URLSession
     private let cacheDir: URL
 
     private init() {
@@ -49,6 +52,11 @@ final class MapTileStore {
         config.httpMaximumConnectionsPerHost = 6
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         urlSession = URLSession(configuration: config)
+        let urgent = URLSessionConfiguration.default
+        urgent.timeoutIntervalForRequest = 10
+        urgent.httpMaximumConnectionsPerHost = 4
+        urgent.requestCachePolicy = .reloadIgnoringLocalCacheData
+        urgentSession = URLSession(configuration: urgent)
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         cacheDir = caches.appendingPathComponent("MapTiles/\(styleVersion)", isDirectory: true)
         try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
@@ -102,9 +110,9 @@ final class MapTileStore {
         }
         inFlight.insert(key)
         lock.unlock()
-        Task.detached(priority: .utility) { [weak self] in
+        Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
-            let ok = await self.download(key)
+            let ok = await self.download(key, urgent: true)
             self.finishFetch(key, ok: ok)
         }
     }
@@ -130,14 +138,19 @@ final class MapTileStore {
     func prefetch(route: [CLLocationCoordinate2D], zooms: [Int] = [15, 16], radius: Int = 1,
                   limit: Int = 3000) async -> (needed: Int, downloaded: Int, failed: Int) {
         guard AppSettings.dashMapTiles, route.count > 1, !AppSettings.googleApiKey.isEmpty else { return (0, 0, 0) }
-        var ordered: [Key] = []
+        // Both zoom levels in route order (start of the route first), so the
+        // first kilometres are ready quickly instead of all of zoom 15 first.
+        var tagged: [(key: Key, progress: Double)] = []
         var seen = Set<Key>()
-        for z in zooms {
-            for key in Self.corridor(route, zoom: z, radius: radius) where !seen.contains(key) {
-                seen.insert(key)
-                ordered.append(key)
+        for z in zooms.sorted(by: >) {
+            for item in Self.corridorWithProgress(route, zoom: z, radius: radius) where !seen.contains(item.key) {
+                seen.insert(item.key)
+                tagged.append(item)
             }
         }
+        let ordered = tagged.enumerated()
+            .sorted { a, b in a.element.progress != b.element.progress ? a.element.progress < b.element.progress : a.offset < b.offset }
+            .map { $0.element.key }
         let wanted = Array(ordered.prefix(limit))
         let missing = wanted.filter { !FileManager.default.fileExists(atPath: fileURL($0).path) }
         await updateAttribution(route: route)
@@ -164,8 +177,16 @@ final class MapTileStore {
 
     /// Tile keys within `radius` tiles of the route at zoom `z`, in route order.
     static func corridor(_ route: [CLLocationCoordinate2D], zoom z: Int, radius: Int) -> [Key] {
-        var keys: [Key] = []
+        corridorWithProgress(route, zoom: z, radius: radius).map(\.key)
+    }
+
+    /// Same, with how far along the route (0…1) each tile is first needed.
+    static func corridorWithProgress(_ route: [CLLocationCoordinate2D], zoom z: Int,
+                                     radius: Int) -> [(key: Key, progress: Double)] {
+        var keys: [(key: Key, progress: Double)] = []
         var seen = Set<Key>()
+        let count = Double(max(1, route.count))
+        var progress = 0.0
         func add(_ c: CLLocationCoordinate2D) {
             let p = worldPixel(c, zoom: Double(z))
             let tx = Int(floor(p.x / 256)), ty = Int(floor(p.y / 256))
@@ -175,12 +196,12 @@ final class MapTileStore {
                     let key = Key(z: z, x: (tx + dx + n) % n, y: ty + dy)
                     guard key.y >= 0 && key.y < n, !seen.contains(key) else { continue }
                     seen.insert(key)
-                    keys.append(key)
+                    keys.append((key, progress))
                 }
             }
         }
         var previous: CLLocationCoordinate2D?
-        for c in route {
+        for (index, c) in route.enumerated() {
             if let a = previous {
                 // Walk long segments in steps of a quarter tile so none are skipped.
                 let pa = worldPixel(a, zoom: Double(z)), pb = worldPixel(c, zoom: Double(z))
@@ -188,11 +209,13 @@ final class MapTileStore {
                 if steps > 1 {
                     for i in 1..<steps {
                         let t = Double(i) / Double(steps)
+                        progress = (Double(index - 1) + t) / count
                         add(CLLocationCoordinate2D(latitude: a.latitude + (c.latitude - a.latitude) * t,
                                                    longitude: a.longitude + (c.longitude - a.longitude) * t))
                     }
                 }
             }
+            progress = Double(index) / count
             add(c)
             previous = c
         }
@@ -212,7 +235,7 @@ final class MapTileStore {
 
     // MARK: Google Map Tiles API
 
-    private func download(_ key: Key) async -> Bool {
+    private func download(_ key: Key, urgent: Bool = false) async -> Bool {
         do {
             let session = try await sessionToken()
             let apiKey = AppSettings.googleApiKey
@@ -220,7 +243,7 @@ final class MapTileStore {
             comps.queryItems = [URLQueryItem(name: "session", value: session), URLQueryItem(name: "key", value: apiKey)]
             var req = URLRequest(url: comps.url!)
             Self.addBundleHeader(&req)
-            let (data, response) = try await urlSession.data(for: req)
+            let (data, response) = try await (urgent ? urgentSession : urlSession).data(for: req)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if status == 401 || status == 403 {
                 // Expired session or key problem: get a fresh session next time.

@@ -24,6 +24,8 @@ struct DashView: View {
     @State private var preview: UIImage?
     @State private var captionFor: DashImage?
     @State private var captionText = ""
+    @State private var selfTest: [String] = []
+    @State private var selfTestAlert = false
     private let previewTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -63,46 +65,18 @@ struct DashView: View {
                             .aspectRatio(526.0 / 300.0, contentMode: .fit)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
-                    Text("Live preview of the 526×300 picture sent to the dash. Use the joystick left/right to switch screens while riding.")
+                    Text("Live preview of the 526×300 picture sent to the dash. The darkened parts are hidden by the round screen and the dash's own turn bubble. Use the joystick left/right to switch screens while riding.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 VStack(alignment: .leading) {
                     Text("Safe-area margin: \(Int(safeInset)) px")
                     Slider(value: $safeInset, in: 0...60, step: 2)
+                    Text("Turn on the alignment grid while connected: if the green circle is cut off on the dash, raise the margin; if there's room around it, lower it.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
 
-            Section {
-                ForEach(images) { image in
-                    HStack {
-                        if let data = image.imageData, let ui = UIImage(data: data) {
-                            Image(uiImage: ui).resizable().scaledToFill()
-                                .frame(width: 88, height: 50).clipShape(RoundedRectangle(cornerRadius: 6))
-                        }
-                        Text(image.caption.isEmpty ? "No caption" : image.caption)
-                            .foregroundStyle(image.caption.isEmpty ? .secondary : .primary)
-                        Spacer()
-                        Button {
-                            captionFor = image
-                            captionText = image.caption
-                        } label: { Image(systemName: "character.cursor.ibeam") }
-                        .buttonStyle(.borderless)
-                    }
-                }
-                .onDelete { idx in for i in idx { context.delete(images[i]) } }
-                PhotoPickerButton(maxDimension: 1052, onPick: { data in
-                    context.insert(DashImage(imageData: data))
-                }) {
-                    Label("Add image", systemImage: "plus")
-                }
-                if dash.screen == .images {
-                    Button("Next image") { dash.nextImage() }
-                }
-            } header: {
-                Text("My images")
-            } footer: {
-                Text("Shown on the \"My images\" screen. Press the joystick down to flip through them.")
-            }
+            imagesSection
 
             Section {
                 TextField("Dash Wi-Fi name, e.g. RE_1234_250101", text: $ssid)
@@ -146,10 +120,7 @@ struct DashView: View {
                 Text("The software encoder keeps the dash picture running with the phone locked in your pocket. The hardware encoder uses a little less battery but iOS pauses it when the screen locks. Lower the quality if the dash picture stutters. When navigation starts, map tiles along the route are downloaded (needs \"Map Tiles API\" on your Google key). Changes apply on the next connect.")
             }
 
-            Section("Troubleshooting") {
-                Button("Run protocol self-test") { dash.runSelfTest() }
-                NavigationLink("Connection log") { DashLogView() }
-            }
+            troubleshootingSection
         }
         .navigationTitle("Himalayan dash")
         .onAppear {
@@ -157,29 +128,113 @@ struct DashView: View {
             tileCacheText = MapTileStore.shared.cacheSizeText()
         }
         .onReceive(previewTimer) { _ in preview = dash.previewImage() }
+        .alert(selfTestTitle, isPresented: $selfTestAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(selfTestMessage)
+        }
         .alert("Caption", isPresented: Binding(get: { captionFor != nil }, set: { if !$0 { captionFor = nil } })) {
             TextField("Caption", text: $captionText)
             Button("Save") { captionFor?.caption = captionText; captionFor = nil }
             Button("Cancel", role: .cancel) { captionFor = nil }
         }
     }
+
+    private var imagesSection: some View {
+        Section {
+            ForEach(images) { image in
+                HStack {
+                    if let data = image.imageData, let ui = UIImage(data: data) {
+                        Image(uiImage: ui).resizable().scaledToFill()
+                            .frame(width: 88, height: 50).clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    Text(image.caption.isEmpty ? "No caption" : image.caption)
+                        .foregroundStyle(image.caption.isEmpty ? .secondary : .primary)
+                    Spacer()
+                    Button {
+                        captionFor = image
+                        captionText = image.caption
+                    } label: { Image(systemName: "character.cursor.ibeam") }
+                    .buttonStyle(.borderless)
+                }
+            }
+            .onDelete { idx in for i in idx { context.delete(images[i]) } }
+            PhotoPickerButton(maxDimension: 1052, onPick: { data in
+                context.insert(DashImage(imageData: data))
+            }) {
+                Label("Add image", systemImage: "plus")
+            }
+            if dash.screen == .images {
+                Button("Next image") { dash.nextImage() }
+            }
+        } header: {
+            Text("My images")
+        } footer: {
+            Text("Shown on the \"My images\" screen. Press the joystick down to flip through them.")
+        }
+    }
+
+    private var troubleshootingSection: some View {
+        Section {
+            Button("Run protocol self-test") {
+                selfTest = dash.runSelfTest()
+                selfTestAlert = true
+            }
+            ForEach(Array(selfTest.enumerated()), id: \.offset) { _, line in
+                Label(line.replacingOccurrences(of: "PASS ", with: "").replacingOccurrences(of: "FAIL ", with: ""),
+                      systemImage: line.hasPrefix("PASS") ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                    .font(.footnote)
+                    .foregroundStyle(line.hasPrefix("PASS") ? .green : .red)
+            }
+            NavigationLink("Connection log") { DashLogView() }
+        } header: {
+            Text("Troubleshooting")
+        } footer: {
+            Text("The self-test checks the dash packets against the reference code without connecting. Every connection is saved as its own dated log – share the one from your ride.")
+        }
+    }
+
+    private var selfTestFailures: Int { selfTest.filter { !$0.hasPrefix("PASS") }.count }
+
+    private var selfTestTitle: String {
+        selfTestFailures == 0 ? "Self-test passed" : "Self-test: \(selfTestFailures) failed"
+    }
+
+    private var selfTestMessage: String {
+        selfTestFailures == 0
+            ? "All \(selfTest.count) checks passed. The results are listed under the button and in the connection log."
+            : "Some checks failed – see the list under the button, and share the connection log."
+    }
 }
 
 struct DashLogView: View {
     @EnvironmentObject private var log: DashLog
     @State private var exportURL: URL?
+    @State private var copied = false
 
     var body: some View {
         ScrollViewReader { proxy in
             List {
-                ForEach(Array(log.lines.enumerated()), id: \.offset) { index, line in
-                    Text(line)
-                        .font(.system(.caption2, design: .monospaced))
-                        .textSelection(.enabled)
-                        .id(index)
+                Section {
+                    NavigationLink {
+                        SavedDashLogsView()
+                    } label: {
+                        Label("Saved logs (one per connection)", systemImage: "folder")
+                    }
+                }
+                Section("This connection") {
+                    if log.lines.isEmpty {
+                        Text("Nothing logged yet. Connect to the dash or run the self-test.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(log.lines.enumerated()), id: \.offset) { index, line in
+                        Text(line)
+                            .font(.system(.caption2, design: .monospaced))
+                            .textSelection(.enabled)
+                            .id(index)
+                    }
                 }
             }
-            .listStyle(.plain)
             .onChange(of: log.lines.count) { _, count in
                 if count > 0 { proxy.scrollTo(count - 1, anchor: .bottom) }
             }
@@ -188,13 +243,96 @@ struct DashLogView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    UIPasteboard.general.string = log.text
+                    copied = true
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .disabled(log.lines.isEmpty)
                 if let exportURL {
                     ShareLink(item: exportURL) { Image(systemName: "square.and.arrow.up") }
                 }
                 Button("Clear") { log.clear() }
             }
         }
+        .alert("Log copied", isPresented: $copied) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Paste it into a message or email.")
+        }
         .onAppear { exportURL = log.exportFile() }
         .onChange(of: log.lines.count) { _, _ in exportURL = log.exportFile() }
+    }
+}
+
+/// Connection logs saved per connection, newest first.
+struct SavedDashLogsView: View {
+    @State private var files: [URL] = []
+
+    var body: some View {
+        List {
+            if files.isEmpty {
+                Text("No saved logs yet. A new one starts every time RideDeck connects to the dash.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(files, id: \.self) { file in
+                NavigationLink {
+                    SavedDashLogView(file: file)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(file.deletingPathExtension().lastPathComponent)
+                        Text(Self.sizeText(file)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .onDelete { idx in
+                for i in idx { try? FileManager.default.removeItem(at: files[i]) }
+                files = DashLog.savedLogs()
+            }
+        }
+        .navigationTitle("Saved logs")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { files = DashLog.savedLogs() }
+    }
+
+    private static func sizeText(_ file: URL) -> String {
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        return ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
+    }
+}
+
+struct SavedDashLogView: View {
+    let file: URL
+    @State private var content = ""
+    @State private var copied = false
+
+    var body: some View {
+        ScrollView {
+            Text(content)
+                .font(.system(.caption2, design: .monospaced))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+        }
+        .navigationTitle(file.deletingPathExtension().lastPathComponent)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    UIPasteboard.general.string = content
+                    copied = true
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                ShareLink(item: file) { Image(systemName: "square.and.arrow.up") }
+            }
+        }
+        .alert("Log copied", isPresented: $copied) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Paste it into a message or email.")
+        }
+        .onAppear { content = (try? String(contentsOf: file, encoding: .utf8)) ?? "Couldn't read this log." }
     }
 }

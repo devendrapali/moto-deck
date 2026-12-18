@@ -261,6 +261,13 @@ final class RTPSender {
     private(set) var packetsSent = 0
     private(set) var framesSent = 0
     private var loggedSPS = false
+    // For the periodic "Video:" line in the connection log.
+    private var statBytes = 0
+    private var statFrames = 0
+    private var statKeyframes = 0
+    private var statLargest = 0
+    private var statFailed = 0
+    private var statSince = Date()
 
     init?(ip: String, port: UInt16 = 5000) {
         // Bind to an ephemeral port on Wi-Fi.
@@ -321,7 +328,13 @@ final class RTPSender {
         }
 
         let ts = tsBase &+ UInt32(truncatingIfNeeded: Int64(Date().timeIntervalSince(start) * 90_000))
+        // Big pictures are spread out a little: a burst of 20–40 UDP packets
+        // can overflow the dash's Wi-Fi buffer, and a lost packet leaves part
+        // of the old picture on screen (ghosting) until the next keyframe.
+        let gap: useconds_t = plan.count > 6 ? 1_500 : 0
+        var bytes = 0
         for (i, body) in plan.enumerated() {
+            if gap > 0 && i > 0 { usleep(gap) }
             let marker: UInt8 = i == plan.count - 1 ? 0x80 : 0
             var packet: [UInt8] = [0x80, marker | 96,
                                    UInt8(seq >> 8), UInt8(seq & 0xFF),
@@ -330,9 +343,26 @@ final class RTPSender {
                                    UInt8((ssrc >> 24) & 0xFF), UInt8((ssrc >> 16) & 0xFF),
                                    UInt8((ssrc >> 8) & 0xFF), UInt8(ssrc & 0xFF)]
             packet += body
-            if socket.send(packet, to: ip, port: port) == 0 { packetsSent += 1 }
+            bytes += packet.count
+            if socket.send(packet, to: ip, port: port) == 0 { packetsSent += 1 } else { statFailed += 1 }
             seq &+= 1
         }
         framesSent += 1
+        statFrames += 1
+        statBytes += bytes
+        statLargest = max(statLargest, bytes)
+        if au.isKeyframe { statKeyframes += 1 }
+    }
+
+    /// One log line about the video since the last call.
+    func statsLine() -> String {
+        let seconds = max(0.001, Date().timeIntervalSince(statSince))
+        let kbps = Double(statBytes) * 8 / 1000 / seconds
+        let line = String(format: "Video: %d frames in %.0f s (%.1f fps), %.0f kbit/s, largest %d KB, %d keyframes, %d send errors",
+                          statFrames, seconds, Double(statFrames) / seconds, kbps,
+                          statLargest / 1024, statKeyframes, statFailed)
+        statBytes = 0; statFrames = 0; statKeyframes = 0; statLargest = 0; statFailed = 0
+        statSince = Date()
+        return line
     }
 }

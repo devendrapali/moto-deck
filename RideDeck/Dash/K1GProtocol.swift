@@ -40,7 +40,11 @@ enum K1G {
     static let ackS2 = "0016000200000000020100054B314720000680000109"
     static let ackJ2 = "0016000200000000020100054B314720000680000122"
 
-    /// nil = hostname announce
+    /// nil = hostname announce.
+    /// better-dash also sends "…080a020008aa55000000000000" here. That `0A 02`
+    /// packet sets the dash clock, and with its zero bytes it reset the bike's
+    /// clock to 00:00 on every connect (seen on the bike 2026-12-18), so
+    /// RideDeck leaves it out and the dash keeps its own time.
     static let initialBurst: [String?] = [
         "0016000200000000020100054b314720000804000101",
         nil,
@@ -49,7 +53,6 @@ enum K1G {
         "0016000200000000020100054b3147200405560001aa",
         "0016000200000000020100054b3147200506050001aa",
         "0016000200000000020100054b3147200605170001aa",
-        "001d000200000000020100054b314720080a020008aa55000000000000",
         "0044000a00000000020100054b3147200906080001ff060300015506040001a2060f0001aa0601000101054c000113052d00020000051b0001190521000132054d000132",
     ]
 

@@ -6,6 +6,25 @@ enum NotificationService {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
+    /// Asks for permission (iOS only shows its prompt the first time) and
+    /// returns whether notifications are allowed now.
+    static func requestPermissionResult() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let current = await center.notificationSettings().authorizationStatus
+        if current == .notDetermined {
+            return (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        }
+        return current == .authorized || current == .provisional || current == .ephemeral
+    }
+
+    static func statusText() async -> String {
+        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: return "Allowed"
+        case .denied: return "Off (turn on in iPhone Settings)"
+        default: return "Not asked yet"
+        }
+    }
+
     static func schedule(id: String, title: String, body: String, at date: Date) {
         cancel(ids: [id])
         guard date > Date() else { return }

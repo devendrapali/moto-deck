@@ -85,23 +85,38 @@ final class UDPSocket {
 }
 
 /// Thread-safe rolling log of the dash connection, shareable as a text file.
+///
+/// Every connection also goes to its own dated file in Documents/DashLogs
+/// ("Dash 2026-12-18 18-05.txt"), so the log of a ride can be shared later,
+/// also from the Files app (On My iPhone → RideDeck → DashLogs).
 final class DashLog: ObservableObject {
     static let shared = DashLog()
 
     @Published private(set) var lines: [String] = []
     private var buffer: [String] = []
+    private var pendingFile: [String] = []
+    private var sessionFile: URL?
     private let lock = NSLock()
     private var flushScheduled = false
+    private let io = DispatchQueue(label: "dash.log.io")
+    private let keepFiles = 40
     private let formatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss.SSS"
         return f
     }()
 
+    static var folder: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return docs.appendingPathComponent("DashLogs", isDirectory: true)
+    }
+
     func add(_ message: String) {
         lock.lock()
-        buffer.append("\(formatter.string(from: Date()))  \(message)")
+        let line = "\(formatter.string(from: Date()))  \(message)"
+        buffer.append(line)
         if buffer.count > 3000 { buffer.removeFirst(buffer.count - 3000) }
+        if sessionFile != nil { pendingFile.append(line) }
         let needsFlush = !flushScheduled
         flushScheduled = true
         lock.unlock()
@@ -113,9 +128,56 @@ final class DashLog: ObservableObject {
     private func flush() {
         lock.lock()
         let copy = buffer
+        let toWrite = pendingFile
+        let file = sessionFile
+        pendingFile.removeAll()
         flushScheduled = false
         lock.unlock()
         lines = copy
+        if let file, !toWrite.isEmpty { append(toWrite, to: file) }
+    }
+
+    private func append(_ newLines: [String], to file: URL) {
+        let data = Data((newLines.joined(separator: "\n") + "\n").utf8)
+        io.async {
+            if let handle = try? FileHandle(forWritingTo: file) {
+                defer { try? handle.close() }
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: data)
+            } else {
+                try? data.write(to: file, options: .atomic)
+            }
+        }
+    }
+
+    /// Starts a new dated log file (called on every connect). The on-screen
+    /// log starts fresh too; earlier ones stay in the saved logs.
+    func beginSession() {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        let name = DateFormatter()
+        name.dateFormat = "yyyy-MM-dd HH-mm-ss"
+        let file = Self.folder.appendingPathComponent("Dash \(name.string(from: Date())).txt")
+        let header = DateFormatter()
+        header.dateFormat = "yyyy-MM-dd HH:mm:ss ZZZZ"
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = (info["CFBundleShortVersionString"] as? String) ?? "?"
+        let title = "RideDeck \(version) dash log – \(header.string(from: Date()))"
+        lock.lock()
+        let earlier = buffer       // e.g. a self-test run just before connecting
+        buffer.removeAll()
+        pendingFile = [title] + earlier
+        sessionFile = file
+        lock.unlock()
+        flush()
+        io.async { [keepFiles] in Self.prune(keep: keepFiles) }
+    }
+
+    func endSession() {
+        flush()
+        lock.lock()
+        sessionFile = nil
+        lock.unlock()
     }
 
     func clear() {
@@ -125,10 +187,13 @@ final class DashLog: ObservableObject {
         flush()
     }
 
+    /// The on-screen log as one text.
+    var text: String {
+        lock.lock(); defer { lock.unlock() }
+        return buffer.joined(separator: "\n")
+    }
+
     func exportFile() -> URL? {
-        lock.lock()
-        let text = buffer.joined(separator: "\n")
-        lock.unlock()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("RideDeck-dash-log.txt")
         do {
             try text.write(to: url, atomically: true, encoding: .utf8)
@@ -136,5 +201,16 @@ final class DashLog: ObservableObject {
         } catch {
             return nil
         }
+    }
+
+    /// Saved connection logs, newest first.
+    static func savedLogs() -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "txt" }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+
+    private static func prune(keep: Int) {
+        for old in savedLogs().dropFirst(keep) { try? FileManager.default.removeItem(at: old) }
     }
 }

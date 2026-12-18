@@ -37,8 +37,13 @@ final class SoftH264Core {
 
     /// Quantiser (0...51). Lower = better quality, more bits.
     var qp = 30
-    /// A macroblock is skipped when no sample differs by more than this.
+    /// A macroblock is skipped when no sample differs from the
+    /// reconstruction by more than this…
     var skipThreshold = 3
+    /// …or when its source hasn't changed since the last picture by more
+    /// than this. Without it, still parts of the picture were re-coded every
+    /// frame at a slightly different quality, which shimmers on the dash.
+    var staticThreshold = 1
 
     private var tcY: [Int]      // TotalCoeff per 4×4 luma block (grid mbW*4 × mbH*4)
     private var tcU: [Int]      // per 4×4 chroma block (grid mbW*2 × mbH*2)
@@ -48,6 +53,10 @@ final class SoftH264Core {
     private var picCount = 0
     private var idrPicId = 0
     private var hasReference = false
+    /// Source of the previous picture (for `staticThreshold`).
+    private var prevY: [UInt8]
+    private var prevU: [UInt8]
+    private var prevV: [UInt8]
 
     private(set) var lastSkipped = 0
 
@@ -65,6 +74,9 @@ final class SoftH264Core {
         recY = srcY
         recU = srcU
         recV = srcV
+        prevY = srcY
+        prevU = srcU
+        prevV = srcV
         tcY = [Int](repeating: 0, count: mbW * 4 * mbH * 4)
         modes = [Int](repeating: 2, count: mbW * 4 * mbH * 4)
         tcU = [Int](repeating: 0, count: mbW * 2 * mbH * 2)
@@ -266,6 +278,9 @@ final class SoftH264Core {
         frameNum = (frameNum + 1) % 32
         picCount += 1
         hasReference = true
+        prevY = srcY
+        prevU = srcU
+        prevV = srcV
         lastSkipped = skipped
         let header: UInt8 = idr ? 0x65 : 0x41
         return ([header] + Self.escape(b.bytes), idr)
@@ -277,17 +292,23 @@ final class SoftH264Core {
     // MARK: - Macroblock decisions
 
     private func canSkip(_ mx: Int, _ my: Int) -> Bool {
-        let t = skipThreshold
+        matches(mx, my, recY, recU, recV, threshold: skipThreshold)
+            || matches(mx, my, prevY, prevU, prevV, threshold: staticThreshold)
+    }
+
+    /// True when the source macroblock is within `t` of the given picture.
+    private func matches(_ mx: Int, _ my: Int, _ refY: [UInt8], _ refU: [UInt8], _ refV: [UInt8],
+                         threshold t: Int) -> Bool {
         let ls = lumaStride, cs = chromaStride
         for y in 0..<16 {
             let row = (my * 16 + y) * ls + mx * 16
-            for x in 0..<16 where abs(Int(srcY[row + x]) - Int(recY[row + x])) > t { return false }
+            for x in 0..<16 where abs(Int(srcY[row + x]) - Int(refY[row + x])) > t { return false }
         }
         for y in 0..<8 {
             let row = (my * 8 + y) * cs + mx * 8
             for x in 0..<8 {
-                if abs(Int(srcU[row + x]) - Int(recU[row + x])) > t { return false }
-                if abs(Int(srcV[row + x]) - Int(recV[row + x])) > t { return false }
+                if abs(Int(srcU[row + x]) - Int(refU[row + x])) > t { return false }
+                if abs(Int(srcV[row + x]) - Int(refV[row + x])) > t { return false }
             }
         }
         return true
