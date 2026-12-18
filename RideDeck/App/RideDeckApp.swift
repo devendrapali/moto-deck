@@ -124,7 +124,7 @@ struct AboutView: View {
     var body: some View {
         List {
             Section {
-                Text("RideDeck is a personal companion app for your Royal Enfield. It is not made by, or affiliated with, Royal Enfield.")
+                Text("Moto Deck is a personal companion app for your Royal Enfield. It is not made by, or affiliated with, Royal Enfield.")
             }
             Section("Dash connection") {
                 Text("The Tripper dash connection is a Swift port of better-dash by Norbert Feron and contributors (github.com/OpenMotoDash/better-dash), licensed under the Apache License 2.0. The protocol was reverse-engineered by that project; use it at your own risk and never rely on it for safety.")

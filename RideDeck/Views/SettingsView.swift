@@ -130,11 +130,11 @@ struct SettingsView: View {
         let allowed = await NotificationService.requestPermissionResult()
         notificationStatus = await NotificationService.statusText()
         if allowed {
-            NotificationService.notifyNow(id: "test-notification", title: "RideDeck",
+            NotificationService.notifyNow(id: "test-notification", title: "Moto Deck",
                                           body: "Notifications work. You'll get service and document reminders like this.")
             notificationAlert = "Notifications are on. A test notification arrives in a few seconds – lock the phone or go to the Home Screen to see it."
         } else {
-            notificationAlert = "Notifications are off for RideDeck. Tap \"Open iPhone Settings\", then Notifications → Allow Notifications."
+            notificationAlert = "Notifications are off for Moto Deck. Tap \"Open iPhone Settings\", then Notifications → Allow Notifications."
         }
     }
 

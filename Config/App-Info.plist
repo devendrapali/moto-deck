@@ -8,11 +8,11 @@
 		<string>audio</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>RideDeck uses your location to record rides, give turn-by-turn directions and send your position in an SOS.</string>
+	<string>Moto Deck uses your location to record rides, give turn-by-turn directions and send your position in an SOS.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>RideDeck keeps recording your ride and guiding you while the phone is locked.</string>
+	<string>Moto Deck keeps recording your ride and guiding you while the phone is locked.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>RideDeck talks to your Royal Enfield Tripper dash over its Wi-Fi.</string>
+	<string>Moto Deck talks to your Royal Enfield Tripper dash over its Wi-Fi.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan your licence, bluebook and insurance into the document wallet.</string>
 	<key>NSFaceIDUsageDescription</key>

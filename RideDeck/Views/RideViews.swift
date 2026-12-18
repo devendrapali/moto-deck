@@ -174,7 +174,7 @@ struct LiveRideView: View {
                 .pickerStyle(.menu)
                 Button("Disconnect") { dash.disconnect() }.font(.caption)
             } else {
-                Button("Connect") { dash.connect(routeTitle: model.activeStops.last ?? "RideDeck") }
+                Button("Connect") { dash.connect(routeTitle: model.activeStops.last ?? "Moto Deck") }
             }
         }
         .padding()

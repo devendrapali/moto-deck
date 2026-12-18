@@ -71,7 +71,7 @@ struct DashboardView: View {
                 }
                 .padding()
             }
-            .navigationTitle("RideDeck")
+            .navigationTitle("Moto Deck")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Customize") { editing = true }

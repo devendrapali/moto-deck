@@ -1,5 +1,7 @@
 # RideDeck – project notes for Claude
 
+**Shown as "Moto Deck"** (home-screen name `CFBundleDisplayName`, titles, dash text; renamed 2026-12-18). The project, targets, folders, bundle ID and CI artifacts are still called RideDeck – don't rename those (a new bundle ID = a new app, data lost).
+
 Personal iPhone companion app for a **Royal Enfield Himalayan 450**, built for one rider in Nepal (Kathmandu, UTC+05:45). Not affiliated with Royal Enfield. Replaces the official RE app's features the owner cares about, without its "screen must stay on during navigation" problem.
 
 ## How it gets built and installed
@@ -25,6 +27,7 @@ Personal iPhone companion app for a **Royal Enfield Himalayan 450**, built for o
 - `RideDeck/Navigation` – RoutesAPI (Google **Routes API** `computeRoutes`, `X-Goog-FieldMask`, `X-Ios-Bundle-Identifier` header; `PlannedRoute` carries query `stops` + friendly `names`), NavigationEngine (snaps GPS to the polyline, next maneuver, off-route → reroute; reuses a fresh preview route via `preplanned`), VoiceGuide (AVSpeech, ducks music), GoogleMapsLink (hand-off URLs), PlacesAPI (Places API (New) text search + Geocoding reverse geocode, REST), MapTiles (`MapTileStore`: Google **Map Tiles API** 2D roadmap tiles, dark style, session token in UserDefaults, cache in Caches/MapTiles/dark-v1, purged after 14 days; prefetches a corridor at z15+z16 when a route is set).
 - `RideDeck/Dash` – the Himalayan dash connection (see below).
 - `RideDeck/Views` – all SwiftUI screens. Ride tab = `RoutePlannerView` (Google map: tap/POI tap = destination, long-press = add stop, drag pins, search, route preview, Start navigation); also used as a sheet during a ride. `GoogleMapView` wraps `GMSMapView`; `MapsSDK.configureIfPossible()` gives the key to the SDK once per launch (RideDeckApp.init, Settings, planner). `Common.swift` has shared helpers (PhotoPickerButton, StatBox, DecimalField, DocumentScanner, MessageComposer, GPX export, TrackSketch).
+- `Design/make-app-icon.swift` – draws the app icon (1024×1024, version D2: orange speedometer ring, line-art mountain, perspective road, orange map pin on the summit); not compiled into the app.
 - `ThirdParty/` – Apache-2.0 notice + licence for better-dash. Keep these.
 
 ## Owner's requirements (agreed)

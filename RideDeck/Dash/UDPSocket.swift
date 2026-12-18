@@ -162,7 +162,7 @@ final class DashLog: ObservableObject {
         header.dateFormat = "yyyy-MM-dd HH:mm:ss ZZZZ"
         let info = Bundle.main.infoDictionary ?? [:]
         let version = (info["CFBundleShortVersionString"] as? String) ?? "?"
-        let title = "RideDeck \(version) dash log – \(header.string(from: Date()))"
+        let title = "Moto Deck \(version) dash log – \(header.string(from: Date()))"
         lock.lock()
         let earlier = buffer       // e.g. a self-test run just before connecting
         buffer.removeAll()
@@ -194,7 +194,7 @@ final class DashLog: ObservableObject {
     }
 
     func exportFile() -> URL? {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("RideDeck-dash-log.txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("MotoDeck-dash-log.txt")
         do {
             try text.write(to: url, atomically: true, encoding: .utf8)
             return url

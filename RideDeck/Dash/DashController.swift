@@ -59,7 +59,7 @@ final class DashController: ObservableObject {
         log.beginSession()
         let config = DashLink.Config(ssid: ssid, dashIP: AppSettings.dashIP, mode: AppSettings.dashMode,
                                      hostname: AppSettings.dashHostname,
-                                     routeTitle: routeTitle.isEmpty ? "RideDeck" : routeTitle,
+                                     routeTitle: routeTitle.isEmpty ? "Moto Deck" : routeTitle,
                                      frameRate: AppSettings.dashFPS,
                                      replyToCommands: AppSettings.dashReplyCommands)
         let newLink = DashLink(config: config)

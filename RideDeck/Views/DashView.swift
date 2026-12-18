@@ -38,7 +38,7 @@ struct DashView: View {
                     if dash.isActive {
                         Button("Disconnect", role: .destructive) { dash.disconnect() }
                     } else {
-                        Button("Connect") { dash.connect(routeTitle: model.activeStops.last ?? "RideDeck") }
+                        Button("Connect") { dash.connect(routeTitle: model.activeStops.last ?? "Moto Deck") }
                             .buttonStyle(.borderedProminent)
                     }
                 }
@@ -273,7 +273,7 @@ struct SavedDashLogsView: View {
     var body: some View {
         List {
             if files.isEmpty {
-                Text("No saved logs yet. A new one starts every time RideDeck connects to the dash.")
+                Text("No saved logs yet. A new one starts every time Moto Deck connects to the dash.")
                     .foregroundStyle(.secondary)
             }
             ForEach(files, id: \.self) { file in

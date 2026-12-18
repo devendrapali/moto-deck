@@ -1,8 +1,8 @@
-# RideDeck – a personal companion app for the Royal Enfield Himalayan 450
+# Moto Deck – a personal companion app for the Royal Enfield Himalayan 450
 
-RideDeck is an iPhone app (iOS 17+) for the Himalayan 450. It does the jobs of the official Royal Enfield app and adds a garage, a ride log and a document wallet.
+Moto Deck (project name: RideDeck) is an iPhone app (iOS 17+) for the Himalayan 450. It does the jobs of the official Royal Enfield app and adds a garage, a ride log and a document wallet.
 
-**Why it exists:** the official app only keeps navigation on the Tripper dash while the phone screen stays on. That drains the battery and heats the phone. RideDeck draws the dash picture itself and keeps sending it **with the phone locked in your pocket**. It uses **Google Maps** for the map, search and routes.
+**Why it exists:** the official app only keeps navigation on the Tripper dash while the phone screen stays on. That drains the battery and heats the phone. Moto Deck draws the dash picture itself and keeps sending it **with the phone locked in your pocket**. It uses **Google Maps** for the map, search and routes.
 
 > Personal project, not affiliated with Royal Enfield or Google. The dash connection is **experimental** and has not been tested on a bike yet (see [Status](#status)).
 
@@ -159,8 +159,8 @@ The app needs **your own** Google Maps Platform key. It is stored in the iPhone 
 
 3. Go to **APIs & Services → Credentials → Create credentials → API key**.
 4. Edit the key, then under **API restrictions** choose **Restrict key** and tick the five APIs above.
-   - Optional: also set **Application restrictions → iOS apps** with the **App bundle ID** shown in RideDeck's Settings. Sideloadly may change the ID from the project's `com.yourname.ridedeck`, so copy it from the app.
-5. In RideDeck, go to **More → Settings**, paste the key and tap **Save and test key**.
+   - Optional: also set **Application restrictions → iOS apps** with the **App bundle ID** shown in Moto Deck's Settings. Sideloadly may change the ID from the project's `com.yourname.ridedeck`, so copy it from the app.
+5. In Moto Deck, go to **More → Settings**, paste the key and tap **Save and test key**.
    - The test shows ✓ or ✗ for Routes, Places, Geocoding and Map Tiles.
    - Maps SDK for iOS can't be tested this way. If the map in the Ride tab shows roads and labels, it works.
 
@@ -195,13 +195,13 @@ Free amounts and prices are set by Google and can change. See [Google Maps Platf
 ## Connect to the Himalayan dash
 
 1. On the bike, go to **Settings → Appearance → Screen Type → Digital**, then turn on the dash Wi-Fi. Note its name, e.g. `RE_1234_250101`.
-2. In RideDeck, open **More → Himalayan dash** and type that **exact** Wi-Fi name. The name is part of the pairing handshake.
+2. In Moto Deck, open **More → Himalayan dash** and type that **exact** Wi-Fi name. The name is part of the pairing handshake.
 3. Tap **Run protocol self-test**. Every line should say PASS.
 4. In iPhone **Settings → Wi-Fi**, join the dash network. The password is `12345678`.
    - iOS will say "No Internet Connection". That's expected, and mobile data still works for Google.
-5. Back in RideDeck, tap **Connect**.
+5. Back in Moto Deck, tap **Connect**.
    - The first time, iOS asks for **Local Network** access. Allow it, tap **Disconnect**, then **Connect** again.
-   - The status should go Connecting → Pairing → Connected, and the dash should show the RideDeck picture.
+   - The status should go Connecting → Pairing → Connected, and the dash should show the Moto Deck picture.
 6. If the picture sits partly outside the round screen, turn on **Show alignment grid** and adjust **Safe-area margin** until the green box fits.
 
 **Dash settings you might need:**
@@ -285,4 +285,4 @@ project.yml           XcodeGen fallback for the Xcode project
 
 The dash protocol code is a Swift port of [better-dash](https://github.com/OpenMotoDash/better-dash) (Apache 2.0); see `ThirdParty/`. Map data and the Google logo belong to Google and are used through the owner's API key under Google's terms.
 
-RideDeck isn't affiliated with Royal Enfield or Google. Treat the dash display as a convenience only. Don't rely on it for anything safety-critical, and don't handle the phone while riding.
+Moto Deck isn't affiliated with Royal Enfield or Google. Treat the dash display as a convenience only. Don't rely on it for anything safety-critical, and don't handle the phone while riding.

@@ -237,7 +237,7 @@ final class DashRenderer {
         guard let nav = d.nav else {
             let top = vp.topY(forWidth: 300)
             text("No route", at: CGPoint(x: cx, y: top + 50), size: 34, align: .center, width: 300)
-            text("Start navigation in RideDeck", at: CGPoint(x: cx, y: top + 96), size: 18,
+            text("Start navigation in Moto Deck", at: CGPoint(x: cx, y: top + 96), size: 18,
                  weight: .medium, color: .lightGray, align: .center, width: 300)
             return
         }
@@ -485,7 +485,7 @@ final class DashRenderer {
         let full = CGRect(origin: .zero, size: Self.size)
         guard let image = d.image, image.size.width > 0, image.size.height > 0 else {
             text("No images yet", at: CGPoint(x: DashViewport.center.x, y: 110), size: 28, align: .center, width: 340)
-            text("Add some in RideDeck → Dash", at: CGPoint(x: DashViewport.center.x, y: 150), size: 18,
+            text("Add some in Moto Deck → Dash", at: CGPoint(x: DashViewport.center.x, y: 150), size: 18,
                  weight: .medium, color: .gray, align: .center, width: 340)
             return
         }

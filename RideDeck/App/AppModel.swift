@@ -67,7 +67,7 @@ final class AppModel: ObservableObject {
             }
         }
         if connectDash && !dash.isActive {
-            dash.connect(routeTitle: cleanNames.last ?? "RideDeck")
+            dash.connect(routeTitle: cleanNames.last ?? "Moto Deck")
         }
     }
 

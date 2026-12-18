@@ -250,7 +250,7 @@ enum GPXExporter {
         let iso = ISO8601DateFormatter()
         var gpx = """
         <?xml version="1.0" encoding="UTF-8"?>
-        <gpx version="1.1" creator="RideDeck" xmlns="http://www.topografix.com/GPX/1/1">
+        <gpx version="1.1" creator="Moto Deck" xmlns="http://www.topografix.com/GPX/1/1">
         <trk><name>\(ride.title.replacingOccurrences(of: "&", with: "and"))</name><trkseg>
 
         """
