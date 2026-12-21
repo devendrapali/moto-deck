@@ -5,6 +5,10 @@ import Security
 enum SettingsKey {
     static let currency = "currency"
     static let riderName = "riderName"
+    /// Off for riders without a Royal Enfield Tripper dash: hides the dash parts.
+    static let hasDash = "hasTripperDash"
+    static let emergencyNumbers = "emergencyNumbers"    // JSON [EmergencyNumber]
+    static let lastBackup = "lastBackupDate"
     static let travelMode = "travelMode"
     static let voiceGuidance = "voiceGuidance"
     static let autoOdometer = "autoOdometer"
@@ -34,6 +38,7 @@ enum AppSettings {
     static var travelMode: String { d.string(forKey: SettingsKey.travelMode) ?? "TWO_WHEELER" }
     static var voiceGuidance: Bool { d.object(forKey: SettingsKey.voiceGuidance) as? Bool ?? false }   // off unless turned on
     static var autoOdometer: Bool { d.object(forKey: SettingsKey.autoOdometer) as? Bool ?? true }
+    static var hasDash: Bool { d.object(forKey: SettingsKey.hasDash) as? Bool ?? true }
 
     static var dashSSID: String { d.string(forKey: SettingsKey.dashSSID) ?? "" }
     static var dashIP: String {

@@ -30,6 +30,11 @@ final class NavigationEngine: ObservableObject {
     private var progressMeters: Double = 0
     private var offRouteCount = 0
     private var lastReroute = Date.distantPast
+    /// Reroutes that failed in a row (no signal): spaces out retries and keeps quiet.
+    private var rerouteFailures = 0
+    /// Look along the whole route on the next fix (start, or after leaving it),
+    /// so a saved trip route works from wherever the rider joins it.
+    private var needsFullSearch = true
     private var spokenFar = Set<Int>()
     private var spokenNear = Set<Int>()
     private var handlerID: UUID?
@@ -41,21 +46,31 @@ final class NavigationEngine: ObservableObject {
 
     /// Starts guidance. `names` are friendly stop names; `preplanned` is a
     /// route already fetched for the preview (reused if it's fresh and starts
-    /// near the rider, to avoid a second Google request).
+    /// near the rider, to avoid a second Google request). `offline` is a
+    /// route saved with a trip, used when Google can't be reached.
     @MainActor
-    func start(stops: [String], names: [String]? = nil, preplanned: PlannedRoute? = nil) async throws {
+    func start(stops: [String], names: [String]? = nil, preplanned: PlannedRoute? = nil,
+               offline: PlannedRoute? = nil) async throws {
         location.start(reason: "nav")
         isRouting = true
         defer { isRouting = false }
         let origin = try await currentCoordinate()
         var planned: PlannedRoute
+        var usedOffline = false
         if let preplanned, preplanned.stops == stops, Date().timeIntervalSince(preplanned.createdAt) < 600,
            let from = preplanned.origin, Geo.distance(from, origin) < 300 {
             planned = preplanned
         } else {
-            planned = try await RoutesAPI.computeRoute(from: origin, stops: stops)
+            do {
+                planned = try await RoutesAPI.computeRoute(from: origin, stops: stops)
+            } catch {
+                guard let offline, Self.isConnectionProblem(error) else { throw error }
+                planned = offline
+                usedOffline = true
+            }
         }
         if let names, names.count == stops.count { planned.names = names }
+        rerouteFailures = usedOffline ? 1 : 0       // no signal: don't announce reroutes
         apply(planned)
         if handlerID == nil {
             handlerID = location.addHandler { [weak self] loc in self?.update(with: loc) }
@@ -63,7 +78,15 @@ final class NavigationEngine: ObservableObject {
         if let first = planned.steps.first(where: { !$0.instruction.isEmpty }) {
             voice.speak("Starting route to \(planned.destinationName). \(first.instruction)")
         }
+        if usedOffline { lastError = "No signal – using the route saved for offline." }
         if let loc = location.lastLocation { update(with: loc) }
+    }
+
+    /// True for "no internet / timed out" – not for a key or route problem.
+    static func isConnectionProblem(_ error: Error) -> Bool {
+        if error is URLError { return true }
+        let ns = error as NSError
+        return ns.domain == NSURLErrorDomain
     }
 
     func stop() {
@@ -80,6 +103,7 @@ final class NavigationEngine: ObservableObject {
         segmentHint = 0
         progressMeters = 0
         offRouteCount = 0
+        needsFullSearch = true
         spokenFar.removeAll()
         spokenNear.removeAll()
         lastError = nil
@@ -113,25 +137,23 @@ final class NavigationEngine: ObservableObject {
         let lo = max(0, segmentHint - 10)
         let hi = min(pts.count - 2, segmentHint + 300)
         guard lo <= hi else { return }
-        var best = (dist: Double.greatestFiniteMagnitude, seg: segmentHint, along: progressMeters)
-        for i in lo...hi {
-            let a = Geo.project(pts[i], origin: here)
-            let b = Geo.project(pts[i + 1], origin: here)
-            let dx = b.x - a.x, dy = b.y - a.y
-            let len2 = dx * dx + dy * dy
-            var t = 0.0
-            if len2 > 0 { t = max(0, min(1, -(a.x * dx + a.y * dy) / len2)) }
-            let px = a.x + t * dx, py = a.y + t * dy
-            let d = (px * px + py * py).squareRoot()
-            if d < best.dist {
-                let segLen = route.cumulative[i + 1] - route.cumulative[i]
-                best = (d, i, route.cumulative[i] + t * segLen)
-            }
-        }
-
         let tolerance = max(45, loc.horizontalAccuracy * 1.5)
+        var best = Self.nearest(route, here: here, from: lo, to: hi)
+        var jumped = false
+        if best.dist > tolerance && (needsFullSearch || offRouteCount >= 2) {
+            // Joined the route somewhere else (a saved trip started mid-way,
+            // or back on the route after a detour without signal).
+            let whole = Self.nearest(route, here: here, from: 0, to: pts.count - 2)
+            if whole.dist < best.dist { best = whole }
+            jumped = best.dist <= tolerance
+        }
+        needsFullSearch = false
         let offRoute = best.dist > tolerance
-        if offRoute {
+        if jumped {
+            offRouteCount = 0
+            segmentHint = best.seg
+            progressMeters = best.along
+        } else if offRoute {
             offRouteCount += 1
         } else {
             offRouteCount = 0
@@ -176,9 +198,36 @@ final class NavigationEngine: ObservableObject {
 
         announce(nextIndex: nextIndex, instruction: instruction, distance: distanceToTurn, speed: speed, arrived: arrived)
 
-        if offRouteCount >= 3 && Date().timeIntervalSince(lastReroute) > 25 && !isRouting {
+        // Retries are spaced out while there's no signal: 25 s, 50 s, 100 s … 5 min.
+        let wait: Double = min(25 * pow(2, Double(min(rerouteFailures, 4))), 300)
+        if offRouteCount >= 3 && Date().timeIntervalSince(lastReroute) > wait && !isRouting {
             reroute(from: here)
         }
+    }
+
+    /// Closest point of route segments `from...to` to `here`.
+    private static func nearest(_ route: PlannedRoute, here: CLLocationCoordinate2D,
+                                from lo: Int, to hi: Int) -> (dist: Double, seg: Int, along: Double) {
+        let pts: [CLLocationCoordinate2D] = route.points
+        var best: (dist: Double, seg: Int, along: Double) = (Double.greatestFiniteMagnitude, lo, 0)
+        guard lo <= hi, hi + 1 < pts.count else { return best }
+        for i in lo...hi {
+            let a: Geo.XY = Geo.project(pts[i], origin: here)
+            let b: Geo.XY = Geo.project(pts[i + 1], origin: here)
+            let dx: Double = b.x - a.x
+            let dy: Double = b.y - a.y
+            let len2: Double = dx * dx + dy * dy
+            var t: Double = 0
+            if len2 > 0 { t = max(0, min(1, -(a.x * dx + a.y * dy) / len2)) }
+            let px: Double = a.x + t * dx
+            let py: Double = a.y + t * dy
+            let d: Double = (px * px + py * py).squareRoot()
+            if d < best.dist {
+                let segLen: Double = route.cumulative[i + 1] - route.cumulative[i]
+                best = (d, i, route.cumulative[i] + t * segLen)
+            }
+        }
+        return best
     }
 
     private func announce(nextIndex: Int, instruction: String, distance: Double, speed: Double, arrived: Bool) {
@@ -212,16 +261,22 @@ final class NavigationEngine: ObservableObject {
             remainingStops = Array(remainingStops.dropFirst(passedLegs))
             if remainingNames.count > passedLegs { remainingNames = Array(remainingNames.dropFirst(passedLegs)) }
         }
-        voice.speak("Rerouting.")
+        if rerouteFailures == 0 { voice.speak("Rerouting.") }
         Task { @MainActor in
             self.isRouting = true
             defer { self.isRouting = false }
             do {
                 var planned = try await RoutesAPI.computeRoute(from: here, stops: remainingStops)
                 if remainingNames.count == remainingStops.count { planned.names = remainingNames }
+                if self.rerouteFailures > 0 { self.voice.speak("New route.") }
+                self.rerouteFailures = 0
                 self.apply(planned)
             } catch {
-                self.lastError = error.localizedDescription
+                self.rerouteFailures += 1
+                // Keep the current route: rejoining it picks up guidance again.
+                self.lastError = Self.isConnectionProblem(error)
+                    ? "No signal – can't reroute. Rejoin the route to continue guidance."
+                    : error.localizedDescription
             }
         }
     }

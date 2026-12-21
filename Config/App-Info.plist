@@ -15,6 +15,8 @@
 	<string>Moto Deck talks to your Royal Enfield Tripper dash over its Wi-Fi.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan your licence, bluebook and insurance into the document wallet.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save your ride cards to Photos.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Unlock your document wallet.</string>
 	<key>NSSupportsLiveActivities</key>

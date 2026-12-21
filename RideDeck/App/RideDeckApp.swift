@@ -109,12 +109,16 @@ struct RootView: View {
 }
 
 struct MoreView: View {
+    @AppStorage(SettingsKey.hasDash) private var hasDash = true
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    NavigationLink { DashView() } label: {
-                        Label("Himalayan dash", systemImage: "dot.radiowaves.left.and.right")
+                    if hasDash {
+                        NavigationLink { DashView() } label: {
+                            Label("Himalayan dash", systemImage: "dot.radiowaves.left.and.right")
+                        }
                     }
                     NavigationLink { WalletView() } label: {
                         Label("Document wallet", systemImage: "wallet.pass")
@@ -127,6 +131,9 @@ struct MoreView: View {
                     }
                     NavigationLink { SavedPlacesView() } label: {
                         Label("Saved places", systemImage: "star")
+                    }
+                    NavigationLink { BackupView() } label: {
+                        Label("Backup & restore", systemImage: "externaldrive.badge.timemachine")
                     }
                 }
                 Section {

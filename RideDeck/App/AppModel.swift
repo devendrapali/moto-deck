@@ -74,7 +74,7 @@ final class AppModel: ObservableObject {
 
     @MainActor
     func startRide(stops: [String], names: [String]? = nil, preplanned: PlannedRoute? = nil,
-                   navigate: Bool, connectDash: Bool) async {
+                   offline: PlannedRoute? = nil, navigate: Bool, connectDash: Bool) async {
         startError = nil
         isStarting = true
         defer { isStarting = false }
@@ -90,13 +90,13 @@ final class AppModel: ObservableObject {
         }
         if navigate && !cleanStops.isEmpty {
             do {
-                try await nav.start(stops: cleanStops, names: cleanNames, preplanned: preplanned)
+                try await nav.start(stops: cleanStops, names: cleanNames, preplanned: preplanned, offline: offline)
                 dash.screen = .routeSketch
             } catch {
                 startError = error.localizedDescription
             }
         }
-        if connectDash && !dash.isActive {
+        if connectDash && AppSettings.hasDash && !dash.isActive {
             dash.connect(routeTitle: cleanNames.last ?? "Moto Deck")
         }
     }

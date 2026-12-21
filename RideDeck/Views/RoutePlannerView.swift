@@ -21,6 +21,7 @@ struct RoutePlannerView: View {
     @Query(sort: [SortDescriptor(\SavedPlace.sortOrder), SortDescriptor(\SavedPlace.createdAt)])
     private var savedPlaces: [SavedPlace]
     @AppStorage(SettingsKey.dashSSID) private var dashSSID = ""
+    @AppStorage(SettingsKey.hasDash) private var hasDash = true
     @AppStorage("plannerMapStyle") private var styleRaw = PlannerMapStyle.standard.rawValue
     @AppStorage("plannerTraffic") private var traffic = false
 
@@ -233,7 +234,7 @@ struct RoutePlannerView: View {
 
             routeSummary
 
-            if mode == .startRide {
+            if mode == .startRide && hasDash {
                 Toggle(isOn: $useDash) {
                     Label("Show on Himalayan dash", systemImage: "dot.radiowaves.left.and.right")
                         .font(.subheadline)
@@ -352,7 +353,7 @@ struct RoutePlannerView: View {
                 .buttonStyle(.borderedProminent)
             if mode == .startRide {
                 Button("Start ride without navigation") {
-                    Task { await model.startRide(stops: [], navigate: false, connectDash: useDash) }
+                    Task { await model.startRide(stops: [], navigate: false, connectDash: hasDash && useDash) }
                 }
             }
         }
@@ -369,7 +370,7 @@ struct RoutePlannerView: View {
         case .startRide:
             Task {
                 await model.startRide(stops: queries, names: names, preplanned: planned,
-                                      navigate: !queries.isEmpty, connectDash: useDash)
+                                      navigate: !queries.isEmpty, connectDash: hasDash && useDash)
             }
         case .duringRide:
             Task {

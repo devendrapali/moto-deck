@@ -47,6 +47,7 @@ struct LiveRideView: View {
     @Query private var bikes: [Bike]
     @Query private var maintenance: [MaintenanceItem]
     @AppStorage("plannerMapStyle") private var styleRaw = PlannerMapStyle.standard.rawValue
+    @AppStorage(SettingsKey.hasDash) private var hasDash = true
 
     @State private var rideMode = false
     @State private var confirmStop = false
@@ -72,7 +73,7 @@ struct LiveRideView: View {
                 if let error = model.startError ?? nav.lastError {
                     Text(error).font(.footnote).foregroundStyle(.red)
                 }
-                dashCard
+                if hasDash { dashCard }
                 buttons
             }
             .padding()
@@ -325,17 +326,24 @@ struct RideHistoryView: View {
 
 struct RideDetailView: View {
     @Bindable var ride: Ride
+    @Query var bikes: [Bike]
     @State private var gpxURL: URL?
     @State private var showFullMap = false
+    @State private var track: [TrackPoint] = []
+    @State private var profile: ElevationProfile?
+    @State private var card: UIImage?
     @AppStorage("plannerMapStyle") private var styleRaw = PlannerMapStyle.standard.rawValue
+    @AppStorage(SettingsKey.riderName) private var riderName = ""
 
     var body: some View {
-        let track = ride.track
         List {
             Section {
                 trackMap(track)
                     .frame(height: 260)
                     .listRowInsets(EdgeInsets())
+            }
+            if let profile {
+                elevationSection(profile)
             }
             Section("Stats") {
                 LabeledContent("Distance", value: Fmt.km(ride.distanceKm, digits: 2))
@@ -366,7 +374,43 @@ struct RideDetailView: View {
         }
         .navigationTitle(ride.title)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { gpxURL = GPXExporter.file(for: ride) }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    makeCard()
+                } label: {
+                    Label("Ride card", systemImage: "photo.on.rectangle.angled")
+                }
+                .disabled(track.count < 2)
+            }
+        }
+        .sheet(isPresented: Binding(get: { card != nil }, set: { if !$0 { card = nil } })) {
+            if let card { RideCardSheet(image: card, title: ride.title) }
+        }
+        .onAppear {
+            gpxURL = GPXExporter.file(for: ride)
+            let points: [TrackPoint] = ride.track
+            track = points
+            profile = ElevationProfile.make(points)
+        }
+    }
+
+    private func elevationSection(_ profile: ElevationProfile) -> some View {
+        Section("Elevation") {
+            ElevationChart(profile: profile)
+                .frame(height: 160)
+                .padding(.vertical, 6)
+            LabeledContent("Highest point", value: "\(Int(profile.highest.rounded()).formatted()) m")
+            LabeledContent("Lowest point", value: "\(Int(profile.lowest.rounded()).formatted()) m")
+            LabeledContent("Climb / descent", value: "\(Int(profile.climb.rounded()).formatted()) m / \(Int(profile.descent.rounded()).formatted()) m")
+        }
+    }
+
+    private func makeCard() {
+        card = RideCardView.image(ride: ride, track: track, profile: profile,
+                                  header: FileStore.loadImage("header.jpg"),
+                                  riderName: riderName.trimmingCharacters(in: .whitespaces),
+                                  bikeName: bikes.first?.name ?? "")
     }
 
     /// The ride on a Google map (free on iPhone); a plain line drawing if no Google key is set.

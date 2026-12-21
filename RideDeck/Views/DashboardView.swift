@@ -49,6 +49,7 @@ struct DashboardView: View {
     @AppStorage(SettingsKey.dashTiles) private var tileList = DashboardTile.defaultList
     @AppStorage("headerVersion") private var headerVersion = 0
     @AppStorage(SettingsKey.riderName) private var riderName = ""
+    @AppStorage(SettingsKey.hasDash) private var hasDash = true
     @State private var header: UIImage?
     @State private var editing = false
     @State private var showSOS = false
@@ -56,6 +57,7 @@ struct DashboardView: View {
     private var bike: Bike? { bikes.first }
     private var tiles: [DashboardTile] {
         tileList.split(separator: ",").compactMap { DashboardTile(rawValue: String($0)) }
+            .filter { hasDash || $0 != .dash }
     }
 
     var body: some View {
@@ -145,8 +147,10 @@ struct DashboardView: View {
             actionButton(model.isRiding ? "Riding" : "Ride", symbol: "play.fill", tint: .orange) {
                 model.selectedTab = 1
             }
-            NavigationLink { DashView() } label: {
-                actionLabel("Dash", symbol: "dot.radiowaves.left.and.right", tint: dash.isConnected ? .green : .blue)
+            if hasDash {
+                NavigationLink { DashView() } label: {
+                    actionLabel("Dash", symbol: "dot.radiowaves.left.and.right", tint: dash.isConnected ? .green : .blue)
+                }
             }
             actionButton("Trips", symbol: "map", tint: .teal) { model.selectedTab = 3 }
             actionButton("SOS", symbol: "sos", tint: .red) { showSOS = true }

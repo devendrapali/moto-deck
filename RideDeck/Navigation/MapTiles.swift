@@ -151,24 +151,10 @@ final class MapTileStore {
     /// Returns (tiles needed, tiles downloaded now, failures).
     @discardableResult
     func prefetch(route: [CLLocationCoordinate2D], themes: [MapTheme] = [.dark], zooms: [Int] = [15, 16],
-                  radius: Int = 1, limit: Int = 3000) async -> (needed: Int, downloaded: Int, failed: Int) {
+                  radius: Int = 1, limit: Int = 3000,
+                  progress: (@Sendable (Int, Int) -> Void)? = nil) async -> (needed: Int, downloaded: Int, failed: Int) {
         guard AppSettings.dashMapTiles, route.count > 1, !AppSettings.googleApiKey.isEmpty else { return (0, 0, 0) }
-        // Both zoom levels in route order (start of the route first), so the
-        // first kilometres are ready quickly instead of all of zoom 15 first.
-        var tagged: [(key: Key, progress: Double)] = []
-        var seen = Set<Key>()
-        for z in zooms.sorted(by: >) {
-            for item in Self.corridorWithProgress(route, zoom: z, radius: radius) where !seen.contains(item.key) {
-                seen.insert(item.key)
-                tagged.append(item)
-            }
-        }
-        let ordered = tagged.enumerated()
-            .sorted { a, b in a.element.progress != b.element.progress ? a.element.progress < b.element.progress : a.offset < b.offset }
-            .map { $0.element.key }
-        let routeKeys = Array(ordered.prefix(limit))
-        // Each look in turn (the one in use first), whole route each.
-        let wanted = themes.flatMap { theme in routeKeys.map { Key(z: $0.z, x: $0.x, y: $0.y, theme: theme) } }
+        let wanted = Self.routeKeys(route, themes: themes, zooms: zooms, radius: radius, limit: limit)
         let missing = wanted.filter { !FileManager.default.fileExists(atPath: fileURL($0).path) }
         await updateAttribution(route: route, theme: themes.first ?? .dark)
         guard !missing.isEmpty else { return (wanted.count, 0, 0) }
@@ -187,9 +173,44 @@ final class MapTileStore {
             }
             downloaded += result.0
             failures += result.1
+            progress?(index, missing.count)
             if failures > 20 && downloaded == 0 { break }    // key/API problem – stop hammering
         }
         return (wanted.count, downloaded, failures)
+    }
+
+    /// Every tile a route needs, both zoom levels in route order (start of the
+    /// route first, so the first kilometres are ready quickly), each look in turn.
+    static func routeKeys(_ route: [CLLocationCoordinate2D], themes: [MapTheme], zooms: [Int] = [15, 16],
+                          radius: Int = 1, limit: Int = 3000) -> [Key] {
+        var tagged: [(key: Key, progress: Double)] = []
+        var seen = Set<Key>()
+        for z in zooms.sorted(by: >) {
+            for item in corridorWithProgress(route, zoom: z, radius: radius) where !seen.contains(item.key) {
+                seen.insert(item.key)
+                tagged.append(item)
+            }
+        }
+        let ordered: [Key] = tagged.enumerated()
+            .sorted { a, b in a.element.progress != b.element.progress ? a.element.progress < b.element.progress : a.offset < b.offset }
+            .map { $0.element.key }
+        let keys: [Key] = Array(ordered.prefix(limit))
+        return themes.flatMap { theme in keys.map { Key(z: $0.z, x: $0.x, y: $0.y, theme: theme) } }
+    }
+
+    /// How many of a route's tiles are saved on the phone, and when the
+    /// oldest of them was downloaded (it's deleted first, after 14 days).
+    func savedCount(route: [CLLocationCoordinate2D], themes: [MapTheme], limit: Int) -> (saved: Int, total: Int, oldest: Date?) {
+        let keys = Self.routeKeys(route, themes: themes, limit: limit)
+        var saved = 0
+        var oldest: Date?
+        for key in keys {
+            let values = try? fileURL(key).resourceValues(forKeys: [.contentModificationDateKey])
+            guard let date = values?.contentModificationDate else { continue }
+            saved += 1
+            if oldest == nil || date < oldest! { oldest = date }
+        }
+        return (saved, keys.count, oldest)
     }
 
     /// Tile keys within `radius` tiles of the route at zoom `z`, in route order.

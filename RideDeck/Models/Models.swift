@@ -298,6 +298,10 @@ final class Trip {
     var stops: [String]
     var notes: String
     var createdAt: Date
+    /// The route saved for riding without signal (`SavedRoute` as JSON), and when.
+    /// Optional, so older installs migrate without changes.
+    @Attribute(.externalStorage) var offlineRoute: Data?
+    var offlineSavedAt: Date?
 
     init(name: String = "New trip", plannedDate: Date = Date(), stops: [String] = [], notes: String = "") {
         self.name = name
@@ -305,6 +309,8 @@ final class Trip {
         self.stops = stops
         self.notes = notes
         self.createdAt = Date()
+        self.offlineRoute = nil
+        self.offlineSavedAt = nil
     }
 }
 

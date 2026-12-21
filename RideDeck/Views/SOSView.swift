@@ -4,6 +4,40 @@ import MessageUI
 import CoreLocation
 import UIKit
 
+/// A public emergency number shown in SOS. Editable, so riders anywhere can
+/// use their own country's numbers; the defaults are Nepal's.
+struct EmergencyNumber: Codable, Hashable, Identifiable {
+    var title: String
+    var number: String
+    var id: String { title + "|" + number }
+
+    static let nepalDefaults: [EmergencyNumber] = [
+        EmergencyNumber(title: "Police", number: "100"),
+        EmergencyNumber(title: "Ambulance", number: "102"),
+        EmergencyNumber(title: "Traffic police", number: "103"),
+    ]
+
+    static var saved: [EmergencyNumber] {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: SettingsKey.emergencyNumbers),
+                  let list = try? JSONDecoder().decode([EmergencyNumber].self, from: data) else { return nepalDefaults }
+            return list
+        }
+        set {
+            UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: SettingsKey.emergencyNumbers)
+        }
+    }
+
+    var symbol: String {
+        let t = title.lowercased()
+        if t.contains("ambul") || t.contains("medic") || t.contains("hospital") { return "cross.case.fill" }
+        if t.contains("traffic") { return "car.fill" }
+        if t.contains("fire") { return "flame.fill" }
+        if t.contains("police") { return "shield.fill" }
+        return "phone.fill"
+    }
+}
+
 struct SOSView: View {
     @Environment(\.modelContext) private var context
     @EnvironmentObject private var location: LocationService
@@ -13,6 +47,10 @@ struct SOSView: View {
     @State private var addingContact = false
     @State private var newName = ""
     @State private var newPhone = ""
+    @State private var numbers: [EmergencyNumber] = EmergencyNumber.saved
+    @State private var addingNumber = false
+    @State private var numberTitle = ""
+    @State private var numberValue = ""
 
     private var message: String {
         var text = "SOS – I need help."
@@ -49,10 +87,25 @@ struct SOSView: View {
             }
             .onAppear { location.requestOneShot() }
 
-            Section("Call for help (Nepal)") {
-                callRow("Police", number: "100", symbol: "shield.fill")
-                callRow("Ambulance", number: "102", symbol: "cross.case.fill")
-                callRow("Traffic police", number: "103", symbol: "car.fill")
+            Section {
+                ForEach(numbers) { (item: EmergencyNumber) in
+                    callRow(item.title, number: item.number, symbol: item.symbol)
+                }
+                .onDelete { idx in
+                    numbers.remove(atOffsets: idx)
+                    EmergencyNumber.saved = numbers
+                }
+                Button { addingNumber = true } label: { Label("Add emergency number", systemImage: "plus") }
+                if numbers != EmergencyNumber.nepalDefaults {
+                    Button("Use Nepal numbers (100, 102, 103)") {
+                        numbers = EmergencyNumber.nepalDefaults
+                        EmergencyNumber.saved = numbers
+                    }
+                }
+            } header: {
+                Text("Call for help")
+            } footer: {
+                Text("Nepal's numbers are set by default. Swipe left to delete, and add your own country's numbers.")
             }
 
             Section {
@@ -79,6 +132,21 @@ struct SOSView: View {
             MessageComposer(recipients: contacts.map(\.phone), body: message)
                 .ignoresSafeArea()
         }
+        .alert("Emergency number", isPresented: $addingNumber) {
+            TextField("Name (e.g. Police)", text: $numberTitle)
+            TextField("Number", text: $numberValue).keyboardType(.phonePad)
+            Button("Add") {
+                let number = numberValue.filter { $0.isNumber || $0 == "+" }
+                if !number.isEmpty {
+                    let title = numberTitle.trimmingCharacters(in: .whitespaces)
+                    numbers.append(EmergencyNumber(title: title.isEmpty ? number : title, number: number))
+                    EmergencyNumber.saved = numbers
+                }
+                numberTitle = ""
+                numberValue = ""
+            }
+            Button("Cancel", role: .cancel) {}
+        }
         .alert("Emergency contact", isPresented: $addingContact) {
             TextField("Name", text: $newName)
             TextField("Phone", text: $newPhone).keyboardType(.phonePad)
@@ -95,7 +163,7 @@ struct SOSView: View {
     }
 
     private func callRow(_ title: String, number: String, symbol: String) -> some View {
-        Link(destination: URL(string: "tel://\(number)")!) {
+        Link(destination: URL(string: "tel://\(number)") ?? URL(string: "tel://")!) {
             HStack {
                 Label(title, systemImage: symbol)
                 Spacer()

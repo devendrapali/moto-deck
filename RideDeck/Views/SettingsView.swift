@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.voiceGuidance) private var voice = false
     @AppStorage(SettingsKey.autoOdometer) private var autoOdometer = true
     @AppStorage(SettingsKey.walletLock) private var walletLock = false
+    @AppStorage(SettingsKey.hasDash) private var hasDash = true
     @EnvironmentObject private var location: LocationService
 
     @State private var apiKey = AppSettings.googleApiKey
@@ -51,6 +52,14 @@ struct SettingsView: View {
                 Text("Google navigation")
             } footer: {
                 Text("In Google Cloud Console: create a project and enable \"Routes API\", \"Maps SDK for iOS\" (the map), \"Map Tiles API\" (the dash map), \"Places API (New)\" (search) and \"Geocoding API\" (names for dropped pins). Create an API key and (recommended) restrict it to iOS apps with the \"App bundle ID\" shown above (Sideloadly may change it from the project's com.yourname.ridedeck). Two-wheeler routing falls back to car routing where Google doesn't offer it. The key is stored in the iPhone Keychain; after changing an existing key, restart the app.")
+            }
+
+            Section {
+                Toggle("Royal Enfield Tripper dash", isOn: $hasDash)
+            } header: {
+                Text("Motorcycle")
+            } footer: {
+                Text("Turn off if your motorcycle has no Tripper dash (or you don't use it). The dash screens and buttons are hidden; navigation, ride log, garage and everything else work the same. Your bike's name, model and tank size are in Garage.")
             }
 
             Section("Riding") {

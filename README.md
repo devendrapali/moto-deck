@@ -2,7 +2,7 @@
 
 **Turn-by-turn Google navigation on the Royal Enfield Himalayan 450 Tripper dash, with your phone locked in your pocket.**
 
-Moto Deck is a free, open-source iPhone app (iOS 17+) for Himalayan 450 riders. It shows the route, turns and a live Google map on the bike's round TFT dash. Unlike the official app, it doesn't need the phone screen to stay on. It also keeps your ride log, maintenance plan, fuel and spending, trips, documents and emergency contacts in one place.
+Moto Deck is a free, open-source iPhone app (iOS 17+) for motorcyclists. On a Royal Enfield Himalayan 450 it shows the route, turns and a live Google map on the bike's round TFT dash, and unlike the official app it doesn't need the phone screen to stay on. On any motorcycle, with or without the dash, it keeps your rides, maintenance plan, fuel and spending, trips (including offline trips for places without signal), documents and emergency contacts in one place.
 
 > **Unofficial app.** Moto Deck is an independent hobby project. It is not made, endorsed or supported by Royal Enfield, Google or Apple. The dash connection is experimental and based on a reverse-engineered protocol. You use the app at your own risk; read the [Disclaimer](#disclaimer) before you ride.
 
@@ -54,6 +54,7 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
   - See the route, distance and time before you start.
 - **Open places from the Google Maps app:** in Google Maps, tap **Share** and pick **Moto Deck**. The place opens in the planner, ready to navigate. You can also paste a Google Maps link into the search box.
 - **Saved places:** save as many places as you like (Home, Office, a favourite café…). Tap one to see the route, then start navigation.
+- **Offline trips:** save a trip's route (and the dash map along it) while you have signal, and get turn-by-turn in the mountains without signal. Guidance picks up wherever you join the route.
 - **Turn-by-turn directions:** routes come from the Google Routes API. The app reroutes when you leave the route.
 - **Spoken directions:** optional and off by default. They play through the phone or your helmet intercom.
 - **Google Maps hand-off:** record your ride in Moto Deck while the Google Maps app does the navigating.
@@ -71,6 +72,8 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 
 ### Riding
 - **Ride log:** distance, time, speeds and the track on a Google map with start and finish pins. Export as GPX.
+- **Elevation:** a height profile for every ride, with highest and lowest point, climb and descent.
+- **Ride card:** a ready-to-share picture of a ride (route, numbers, height profile, your photo) for Instagram, WhatsApp and the like.
 - **Lock-screen stats:** a Live Activity and the Dynamic Island show speed, distance, time and the next turn.
 - **Ride Mode:** an optional black screen that saves battery while the app keeps working.
 
@@ -83,10 +86,12 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 ### Trips, documents and safety
 - **Trip planner:** save multi-stop trips and ride them later.
 - **Document wallet:** licence, bluebook, insurance and more, with expiry reminders and an optional Face ID lock.
-- **Emergency SOS:** hold the button to text your Google Maps location to your emergency contacts. One-tap calls to Nepal Police (100), Ambulance (102) and Traffic Police (103).
+- **Emergency SOS:** hold the button to text your Google Maps location to your emergency contacts. One-tap emergency calls; Nepal's numbers (Police 100, Ambulance 102, Traffic Police 103) are set by default and can be changed to any country's.
 
 ### Also
-- **Custom home screen:** your own header photo, a bike badge and tiles you choose.
+- **Backup and restore:** all your data in one file you keep in iCloud Drive, Google Drive or anywhere else.
+- **Custom home screen:** your own header photo, rider and bike name, a bike badge and tiles you choose.
+- **Any motorcycle:** bike name, model, tank size, maintenance items and intervals are all editable. Without a Tripper dash, turn off **Settings → Royal Enfield Tripper dash** to hide the dash parts.
 - **Google usage screen:** see how many paid Google requests the app has made this month against Google's free monthly amounts.
 
 ---
@@ -94,7 +99,7 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 ## What you need
 
 - An **iPhone with iOS 17 or later**.
-- A **Royal Enfield Himalayan 450** with the Tripper TFT dash, if you want the dash features. Everything else works on any motorcycle.
+- A **Royal Enfield Himalayan 450** with the Tripper TFT dash, if you want the dash features. Everything else works on any motorcycle; turn off **More → Settings → Royal Enfield Tripper dash** if you don't have one.
 - A **Google Maps Platform API key** of your own (free for normal use, see [below](#will-google-charge-me)).
 - A computer with **Sideloadly** and an **Apple ID** to install the app. Moto Deck isn't on the App Store.
 
@@ -224,16 +229,33 @@ Start navigation while you still have mobile data, so the map along the route ca
 - Tap ☆ next to a destination to save it.
 - Manage them in **More → Saved places**: open, rename, reorder or delete.
 
+### Ride without signal (offline trips)
+1. In **Trips**, create the trip with its stops.
+2. While you still have signal (ideally on Wi-Fi, from where the trip starts), open it and tap **Save for offline riding**.
+3. The app saves the route and its turns. With the dash on, it then offers to download the dash map along the route in day and night looks, showing how many map tiles that uses first.
+4. On the day, tap **Ride it now**. If there's no signal, the saved route is used. Guidance picks up wherever you join the route, and continues when you come back to it after a detour.
+- Rerouting needs signal. Map tiles are kept for 14 days, so save shortly before the trip; the trip shows how much of the map is on the phone and until when.
+
+### Elevation and ride cards
+- Open a ride in **More → Ride history** to see its height profile, highest point, climb and descent.
+- Tap the picture button at the top right for a **ride card** to share or save to Photos. Its background is your Home header photo.
+
 ### Garage, documents and SOS
 - **Garage → All maintenance items:** tap an item to set its km and day intervals and when it was last done. Swipe right to mark it done today.
 - **Garage → Fuel log / Other expenses:** tick **Filled to the top** on full fills for accurate km/L.
 - **More → Document wallet:** scan or add documents and set expiry dates for reminders.
-- **More → Emergency SOS:** add your emergency contacts once. In an emergency, hold the SOS button.
+- **More → Emergency SOS:** add your emergency contacts once. In an emergency, hold the SOS button. Change the emergency numbers to your country's if you're not in Nepal.
+
+### Back up your data
+- **More → Backup & restore → Create backup file**, then save the file to iCloud Drive, Google Drive or send it to yourself.
+- To restore (for example after reinstalling), pick the file under **Restore from a backup file**. It replaces everything in the app, and shows what's in the file first.
+- The Google API key isn't in the backup; paste it again in Settings. The file contains your documents, so keep it private.
 
 ---
 
 ## Updating without losing data
 
+- **Make a backup first:** More → Backup & restore. It takes a few seconds and protects you if anything goes wrong.
 - **Install the new .ipa over the old one** with Sideloadly. Don't delete the app first: deleting it deletes all its data.
 - **Keep the same bundle ID** in Sideloadly. A different ID installs a second, empty copy.
 - Updates keep your rides, garage and documents. New suggested maintenance items are only added if you don't have them; your own edits are never changed.
@@ -253,6 +275,9 @@ Start navigation while you still have mobile data, so the map along the route ca
 | Moto Deck isn't in the Google Maps share sheet | Tap **More** at the end of the share sheet's app row and turn on Moto Deck. Or copy the link and use **Paste Google Maps link** in the planner. |
 | The dash shows no picture | Check that the Wi-Fi name is exact and Local Network access is allowed. Then share **Dash → Connection log** when reporting the problem. |
 | The app stopped opening after 7 days | The free Apple ID signing expired. Refresh it in Sideloadly; your data is kept. |
+| Offline trip says the stops changed | The trip was edited after saving. Tap **Save again from here** while you have signal. |
+| Offline trip shows less than 100 % map | Some tiles expired (after 14 days) or failed. Tap **Save again from here** with signal; only missing tiles are downloaded. |
+| No elevation on a ride | The phone recorded no heights for it (very short ride or weak GPS). |
 
 ---
 
