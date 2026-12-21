@@ -9,7 +9,7 @@ Moto Deck is a free, open-source iPhone app (iOS 17+) for motorcyclists. On a Ro
 <p>
 <b>Developer:</b> <a href="https://devendrapali.com.np/">Devendra Pali</a> ·
 <a href="https://github.com/devendrapali/">GitHub</a> ·
-<a href="https://github.com/devendrapali/ride-deck/issues">Report a problem</a> ·
+<a href="https://github.com/devendrapali/moto-deck/issues">Report a problem</a> ·
 <a href="https://buymeacoffee.com/devendrapali">☕ Buy me a coffee</a>
 </p>
 
@@ -290,7 +290,7 @@ Start navigation while you still have mobile data, so the map along the route ca
 - Behaviour may change with new dash firmware.
 - Long rides with the phone locked, and auto-reconnect, need more testing.
 
-Feedback and connection logs from other riders are very welcome: [open an issue](https://github.com/devendrapali/ride-deck/issues).
+Feedback and connection logs from other riders are very welcome: [open an issue](https://github.com/devendrapali/moto-deck/issues).
 
 ---
 
@@ -372,8 +372,8 @@ project.yml           XcodeGen fallback for the Xcode project
 **Devendra Pali**
 - Website: <https://devendrapali.com.np/>
 - GitHub: <https://github.com/devendrapali/>
-- Project: <https://github.com/devendrapali/ride-deck/>
-- Bugs and ideas: <https://github.com/devendrapali/ride-deck/issues>
+- Project: <https://github.com/devendrapali/moto-deck/>
+- Bugs and ideas: <https://github.com/devendrapali/moto-deck/issues>
 - Support the project: [☕ Buy me a coffee](https://buymeacoffee.com/devendrapali)
 
 Moto Deck is a personal hobby project, maintained in spare time. Support is best effort and there's no guarantee of fixes or updates.

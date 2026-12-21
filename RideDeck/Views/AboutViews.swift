@@ -5,8 +5,8 @@ enum AppInfo {
     static let developerName = "Devendra Pali"
     static let website = URL(string: "https://devendrapali.com.np/")!
     static let github = URL(string: "https://github.com/devendrapali/")!
-    static let sourceCode = URL(string: "https://github.com/devendrapali/ride-deck/")!
-    static let issues = URL(string: "https://github.com/devendrapali/ride-deck/issues")!
+    static let sourceCode = URL(string: "https://github.com/devendrapali/moto-deck/")!
+    static let issues = URL(string: "https://github.com/devendrapali/moto-deck/issues")!
     static let buyMeACoffee = URL(string: "https://buymeacoffee.com/devendrapali")!
     static let googleTerms = URL(string: "https://cloud.google.com/maps-platform/terms")!
     static let googlePrivacy = URL(string: "https://policies.google.com/privacy")!
@@ -43,7 +43,7 @@ struct DeveloperView: View {
                 Text("Moto Deck is free. If it helps your rides, you can support its development with a coffee. Entirely optional.")
             }
             Section {
-                linkRow("Source code", detail: "github.com/devendrapali/ride-deck", url: AppInfo.sourceCode, icon: "shippingbox")
+                linkRow("Source code", detail: "github.com/devendrapali/moto-deck", url: AppInfo.sourceCode, icon: "shippingbox")
                 linkRow("Report a problem or idea", detail: "GitHub issues", url: AppInfo.issues, icon: "exclamationmark.bubble")
                 LabeledContent("App version", value: AppInfo.version)
             } header: {
