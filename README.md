@@ -9,7 +9,8 @@ Moto Deck is a free, open-source iPhone app (iOS 17+) for Himalayan 450 riders. 
 <p>
 <b>Developer:</b> <a href="https://devendrapali.com.np/">Devendra Pali</a> ·
 <a href="https://github.com/devendrapali/">GitHub</a> ·
-<a href="https://github.com/devendrapali/ride-deck/issues">Report a problem</a>
+<a href="https://github.com/devendrapali/ride-deck/issues">Report a problem</a> ·
+<a href="https://buymeacoffee.com/devendrapali">☕ Buy me a coffee</a>
 </p>
 
 ---
@@ -348,5 +349,8 @@ project.yml           XcodeGen fallback for the Xcode project
 - GitHub: <https://github.com/devendrapali/>
 - Project: <https://github.com/devendrapali/ride-deck/>
 - Bugs and ideas: <https://github.com/devendrapali/ride-deck/issues>
+- Support the project: [☕ Buy me a coffee](https://buymeacoffee.com/devendrapali)
 
 Moto Deck is a personal hobby project, maintained in spare time. Support is best effort and there's no guarantee of fixes or updates.
+
+Moto Deck is free and always will be. If it makes your rides better and you'd like to say thanks, you can [buy me a coffee](https://buymeacoffee.com/devendrapali). It's entirely optional and doesn't unlock anything.

@@ -7,6 +7,7 @@ enum AppInfo {
     static let github = URL(string: "https://github.com/devendrapali/")!
     static let sourceCode = URL(string: "https://github.com/devendrapali/ride-deck/")!
     static let issues = URL(string: "https://github.com/devendrapali/ride-deck/issues")!
+    static let buyMeACoffee = URL(string: "https://buymeacoffee.com/devendrapali")!
     static let googleTerms = URL(string: "https://cloud.google.com/maps-platform/terms")!
     static let googlePrivacy = URL(string: "https://policies.google.com/privacy")!
 
@@ -33,6 +34,13 @@ struct DeveloperView: View {
                 LabeledContent("Name", value: AppInfo.developerName)
                 linkRow("Website", detail: "devendrapali.com.np", url: AppInfo.website, icon: "globe")
                 linkRow("GitHub", detail: "github.com/devendrapali", url: AppInfo.github, icon: "chevron.left.forwardslash.chevron.right")
+            }
+            Section {
+                linkRow("Buy me a coffee", detail: "buymeacoffee.com/devendrapali", url: AppInfo.buyMeACoffee, icon: "cup.and.saucer")
+            } header: {
+                Text("Support")
+            } footer: {
+                Text("Moto Deck is free. If it helps your rides, you can support its development with a coffee. Entirely optional.")
             }
             Section {
                 linkRow("Source code", detail: "github.com/devendrapali/ride-deck", url: AppInfo.sourceCode, icon: "shippingbox")
