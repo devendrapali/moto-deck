@@ -38,8 +38,11 @@ struct DashFrameData {
     var course: Double = -1
     var image: UIImage?
     var imageCaption: String = ""
-    var safeInset: Double = 14
+    var safeInset: Double = 8
     var showGrid = false
+    /// Turn-icon test: the code sent to the dash, drawn big so a video of
+    /// the dash shows which icon belongs to which code.
+    var iconTestCode: Int?
     var accent = UIColor(red: 1.0, green: 0.55, blue: 0.1, alpha: 1)
 }
 
@@ -179,6 +182,10 @@ final class DashRenderer {
         let vp = DashViewport(margin: d.safeInset)
         if d.showGrid {
             drawGrid(ctx, viewport: vp, margin: d.safeInset)
+            return
+        }
+        if let code = d.iconTestCode {
+            drawIconTest(code, vp: vp)
             return
         }
 
@@ -606,6 +613,18 @@ final class DashRenderer {
     /// 25 px grid, the circle RideDeck treats as visible (green) and where the
     /// dash's own turn bubble sits (red). If the green circle doesn't match
     /// the screen edge on the bike, change the safe-area margin.
+    private func drawIconTest(_ code: Int, vp: DashViewport) {
+        let c = DashViewport.center
+        text("TURN ICON TEST", at: CGPoint(x: c.x, y: vp.topY(forWidth: 300) + 6), size: 20,
+             color: .orange, align: .center, width: 300)
+        text(String(format: "0x%02X", code), at: CGPoint(x: c.x + 50, y: 85), size: 84,
+             align: .center, width: 330)
+        text("code \(code)", at: CGPoint(x: c.x + 50, y: 190), size: 30, weight: .semibold,
+             color: .lightGray, align: .center, width: 330)
+        text("← the dash's icon for this code", at: CGPoint(x: 172, y: 240), size: 17, weight: .medium,
+             color: .orange, width: 300)
+    }
+
     private func drawGrid(_ ctx: CGContext, viewport vp: DashViewport, margin: Double) {
         let w = Self.size.width, h = Self.size.height
         ctx.setStrokeColor(UIColor(white: 0.35, alpha: 1).cgColor)

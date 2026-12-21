@@ -121,13 +121,27 @@ enum K1G {
         return b
     }
 
-    static func routeCard(title: String, projectionOn: Bool) -> [UInt8] {
+    /// The route card the dash shows in its gold bar (title + distance) and
+    /// turn bubble. The suffix comes from better-dash's capture and carries
+    /// a fixed turn code (0x3C) and a fixed total of 7.9 km: pass `maneuver`
+    /// and `totalMeters` to put the live values in instead, otherwise the
+    /// card (resent every second) fights the 1 Hz nav packet – the dash
+    /// then shows "7.9 km" for ever and its turn bubble flickers.
+    static func routeCard(title: String, projectionOn: Bool,
+                          maneuver: UInt8? = nil, totalMeters: Double? = nil) -> [UInt8] {
         let rt = Array(title.utf8.prefix(60)) + [0x00]
         var b = bytes(routeCardPrefix)
         b.append(0x00)                              // seq (patched on send)
         b += [0x05, 0x01, UInt8((rt.count >> 8) & 0xFF), UInt8(rt.count & 0xFF)]
         b += rt
-        b += bytes(routeCardSuffix)
+        var suffix = bytes(routeCardSuffix)
+        if let maneuver { setTLV(&suffix, tag: 0x0502, value: [maneuver]) }
+        if let totalMeters {
+            let (tVal, tUnit) = distanceFields(totalMeters)
+            setTLV(&suffix, tag: 0x0509, value: [UInt8((tVal >> 8) & 0xFF), UInt8(tVal & 0xFF)])
+            setTLV(&suffix, tag: 0x0546, value: bytes(unitByte(tUnit)))
+        }
+        b += suffix
         // projection flag: byte after the LAST 06 05 00 01
         if b.count >= 5 {
             var i = b.count - 5
@@ -141,6 +155,24 @@ enum K1G {
         }
         setLength(&b)
         return b
+    }
+
+    /// Replaces the value of a tag-length-value field (same length only) in a
+    /// list of TLVs that starts at index 0. Leaves the bytes alone if the tag
+    /// isn't there or the length differs.
+    static func setTLV(_ tlvs: inout [UInt8], tag: Int, value: [UInt8]) {
+        var i = 0
+        while i + 4 <= tlvs.count {
+            let t = Int(tlvs[i]) << 8 | Int(tlvs[i + 1])
+            let len = Int(tlvs[i + 2]) << 8 | Int(tlvs[i + 3])
+            let start = i + 4
+            guard start + len <= tlvs.count else { return }
+            if t == tag {
+                if len == value.count { tlvs.replaceSubrange(start..<(start + len), with: value) }
+                return
+            }
+            i = start + len
+        }
     }
 
     /// The unit is appended as decimal digits in the stock app, so 30 → byte 0x30.
@@ -302,6 +334,8 @@ enum K1G {
         return [
             check("route card", routeCard(title: "Kathmandu", projectionOn: true),
                   "0074001100000000020100054B314720000501000A4B6174686D616E647500050200013C050300013405050002000A050600013005070001300508000430333033055400013005090002004F0546000110050A000155050C000104050B000630303130303005550001200605000155060D0001AA"),
+            check("live route card", routeCard(title: "Kathmandu", projectionOn: true, maneuver: 0x0B, totalMeters: 5_600),
+                  "0074001100000000020100054B314720000501000A4B6174686D616E647500050200010B050300013405050002000A05060001300507000130050800043033303305540001300509000200380546000110050A000155050C000104050B000630303130303005550001200605000155060D0001AA"),
             check("hostname", hostnameAnnounce("iPhone"),
                   "001C000200000000020100054B31472001060B00076950686F6E6500"),
             check("nav info", activeNav(maneuver: 0x0B, primaryMeters: 350, totalMeters: 12_300),

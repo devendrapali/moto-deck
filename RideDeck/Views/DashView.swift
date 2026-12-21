@@ -13,7 +13,7 @@ struct DashView: View {
     @AppStorage(SettingsKey.dashIP) private var ip = "192.168.1.1"
     @AppStorage(SettingsKey.dashMode) private var mode = "auto"
     @AppStorage(SettingsKey.dashFPS) private var fps = 4
-    @AppStorage(SettingsKey.dashSafeInset) private var safeInset = 14.0
+    @AppStorage(SettingsKey.dashSafeInset) private var safeInset = AppSettings.defaultSafeInset
     @AppStorage(SettingsKey.dashReplyCommands) private var replyCommands = false
     @AppStorage(SettingsKey.dashHostname) private var hostname = "iPhone"
     @AppStorage(SettingsKey.dashEncoder) private var encoderMode = "software"
@@ -30,52 +30,8 @@ struct DashView: View {
 
     var body: some View {
         List {
-            Section {
-                HStack {
-                    Circle().fill(dash.isConnected ? .green : (dash.isActive ? .orange : .gray)).frame(width: 12, height: 12)
-                    Text(dash.state.rawValue).font(.headline)
-                    Spacer()
-                    if dash.isActive {
-                        Button("Disconnect", role: .destructive) { dash.disconnect() }
-                    } else {
-                        Button("Connect") { dash.connect(routeTitle: model.activeStops.last ?? "Moto Deck") }
-                            .buttonStyle(.borderedProminent)
-                    }
-                }
-                if let message = dash.message {
-                    Text(message).font(.footnote).foregroundStyle(.orange)
-                }
-                if dash.isConnected {
-                    LabeledContent("Video", value: dash.videoStatus)
-                    LabeledContent("Frames sent", value: "\(dash.framesSent)")
-                }
-            } footer: {
-                Text("1. Dash: Settings → Appearance → Screen Type → Digital, then switch on the dash Wi-Fi.\n2. iPhone Settings → Wi-Fi → join RE_xxxx (password 12345678).\n3. Come back here and tap Connect.")
-            }
-
-            Section("What the dash shows") {
-                Picker("Screen", selection: $dash.screen) {
-                    ForEach(DashScreen.allCases) { s in Label(s.title, systemImage: s.symbol).tag(s) }
-                }
-                Toggle("Show alignment grid", isOn: $dash.showGrid)
-                VStack(alignment: .leading, spacing: 6) {
-                    if let preview {
-                        Image(uiImage: preview)
-                            .resizable()
-                            .aspectRatio(526.0 / 300.0, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-                    Text("Live preview of the 526×300 picture sent to the dash. The darkened parts are hidden by the round screen and the dash's own turn bubble. Use the joystick left/right to switch screens while riding.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                VStack(alignment: .leading) {
-                    Text("Safe-area margin: \(Int(safeInset)) px")
-                    Slider(value: $safeInset, in: 0...60, step: 2)
-                    Text("Turn on the alignment grid while connected: if the green circle is cut off on the dash, raise the margin; if there's room around it, lower it.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-
+            statusSection
+            displaySection
             imagesSection
 
             Section {
@@ -85,7 +41,7 @@ struct DashView: View {
                 TextField("Dash IP", text: $ip)
                     .keyboardType(.numbersAndPunctuation)
                 Picker("Connection", selection: $mode) {
-                    Text("Automatic").tag("auto")
+                    Text("Automatic (direct)").tag("auto")
                     Text("Broadcast").tag("broadcast")
                     Text("Direct").tag("unicast")
                 }
@@ -95,7 +51,7 @@ struct DashView: View {
             } header: {
                 Text("Connection settings")
             } footer: {
-                Text("The Wi-Fi name must match exactly – it is part of the pairing handshake. 4 fps is what the official app uses; drop back to 4 if the dash flickers. Try \"Answer extra dash commands\" if your firmware won't stay connected.")
+                Text("The Wi-Fi name must match exactly – it is part of the pairing handshake. If the bike is switched off or the phone loses the dash Wi-Fi, Moto Deck notices within about 10 seconds and reconnects by itself for up to 20 minutes. 4 fps is what the official app uses; drop back to 4 if the dash flickers. Try \"Answer extra dash commands\" if your firmware won't stay connected.")
             }
 
             Section {
@@ -120,6 +76,7 @@ struct DashView: View {
                 Text("The software encoder keeps the dash picture running with the phone locked in your pocket. The hardware encoder uses a little less battery but iOS pauses it when the screen locks. Lower the quality if the dash picture stutters. When navigation starts, map tiles along the route are downloaded (needs \"Map Tiles API\" on your Google key). Changes apply on the next connect.")
             }
 
+            iconTestSection
             troubleshootingSection
         }
         .navigationTitle("Himalayan dash")
@@ -137,6 +94,60 @@ struct DashView: View {
             TextField("Caption", text: $captionText)
             Button("Save") { captionFor?.caption = captionText; captionFor = nil }
             Button("Cancel", role: .cancel) { captionFor = nil }
+        }
+    }
+
+    private var statusSection: some View {
+        Section {
+            HStack {
+                Circle().fill(dash.isConnected ? .green : (dash.isActive ? .orange : .gray)).frame(width: 12, height: 12)
+                Text(dash.state.rawValue).font(.headline)
+                Spacer()
+                if dash.isActive {
+                    Button("Disconnect", role: .destructive) { dash.disconnect() }
+                } else {
+                    Button("Connect") { dash.connect(routeTitle: model.activeStops.last ?? "Moto Deck") }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            if let message = dash.message {
+                Text(message).font(.footnote).foregroundStyle(.orange)
+            }
+            if dash.isConnected {
+                LabeledContent("Video", value: dash.videoStatus)
+                LabeledContent("Frames sent", value: "\(dash.framesSent)")
+            }
+        } footer: {
+            Text("1. Dash: Settings → Appearance → Screen Type → Digital, then switch on the dash Wi-Fi.\n2. iPhone Settings → Wi-Fi → join RE_xxxx (password 12345678).\n3. Come back here and tap Connect.")
+        }
+    }
+
+    private var displaySection: some View {
+        Section("What the dash shows") {
+            Picker("Screen", selection: $dash.screen) {
+                ForEach(DashScreen.allCases) { s in Label(s.title, systemImage: s.symbol).tag(s) }
+            }
+            Toggle("Show alignment grid", isOn: $dash.showGrid)
+            VStack(alignment: .leading, spacing: 6) {
+                if let preview {
+                    Image(uiImage: preview)
+                        .resizable()
+                        .aspectRatio(526.0 / 300.0, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                Text("Live preview of the 526×300 picture sent to the dash. The darkened parts are hidden by the round screen and the dash's own turn bubble. Use the joystick left/right to switch screens while riding.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading) {
+                Text("Safe-area margin: \(Int(safeInset)) px")
+                Slider(value: $safeInset, in: 0...60, step: 2)
+                Text("Turn on the alignment grid while connected: if the green circle is cut off on the dash, raise the margin; if there's room around it, lower it.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if safeInset != AppSettings.defaultSafeInset {
+                    Button("Reset to \(Int(AppSettings.defaultSafeInset)) px") { safeInset = AppSettings.defaultSafeInset }
+                        .font(.footnote)
+                }
+            }
         }
     }
 
@@ -171,6 +182,29 @@ struct DashView: View {
             Text("My images")
         } footer: {
             Text("Shown on the \"My images\" screen. Press the joystick down to flip through them.")
+        }
+    }
+
+    private var iconTestSection: some View {
+        Section {
+            if let code = dash.iconTestCode {
+                LabeledContent("Sending code", value: String(format: "0x%02X (%d)", code, code))
+                HStack {
+                    Button("Previous") { dash.stepIconTest(-1) }
+                    Spacer()
+                    Button("Stop", role: .destructive) { dash.stopIconTest() }
+                    Spacer()
+                    Button("Next") { dash.stepIconTest(1) }
+                }
+                .buttonStyle(.borderless)
+            } else {
+                Button("Start turn icon test") { dash.startIconTest() }
+                    .disabled(!dash.isConnected)
+            }
+        } header: {
+            Text("Turn icon test")
+        } footer: {
+            Text("The dash draws its own turn icon in the round bubble, chosen by a code number. Only one code is known so far, so the bubble shows the same icon for every turn. This test sends every code from 0x00 upwards, 3 seconds each, and shows the number on the dash. Film the dash for the whole test (about 6 minutes, or stop early) and share the video plus the connection log – then left, right, roundabout, U-turn and so on can be mapped. Tap Previous/Next to step by hand.")
         }
     }
 

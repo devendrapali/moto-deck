@@ -8,6 +8,7 @@ final class DashLink {
         case connecting = "Connecting…"
         case authenticating = "Pairing…"
         case connected = "Connected"
+        case lost = "Dash not responding"
         case failed = "Failed"
     }
 
@@ -19,6 +20,9 @@ final class DashLink {
         var routeTitle: String
         var frameRate: Int
         var replyToCommands: Bool
+        /// Give up when the dash doesn't answer at all (used for automatic
+        /// reconnects, so a switched-off bike doesn't count as "connected").
+        var requireReply = false
     }
 
     var onStateChange: ((State, String?) -> Void)?
@@ -38,6 +42,14 @@ final class DashLink {
     private var useBroadcast: Bool
     private var _running = false
     private var projectionStarted = false
+    // Link health: the dash talks to us several times a second while it's on.
+    private var lastReceive = Date.distantPast
+    private var receivedAny = false
+    private var lostReported = false
+    // "Send failed" is logged once, then summed up every 10 s instead of per packet.
+    private var failCount = 0
+    private var lastFailErrno: Int32 = 0
+    private var lastFailLog = Date.distantPast
 
     private var running: Bool {
         get { lock.lock(); defer { lock.unlock() }; return _running }
@@ -58,7 +70,9 @@ final class DashLink {
 
     init(config: Config) {
         self.config = config
-        self.useBroadcast = config.mode != "unicast"
+        // iOS blocks broadcast for apps without the multicast entitlement
+        // (free Apple ID), so "auto" starts direct; it lost ~20 s otherwise.
+        self.useBroadcast = config.mode == "broadcast"
     }
 
     private var destination: String {
@@ -84,10 +98,11 @@ final class DashLink {
         timers.removeAll()
         lock.unlock()
         activeTimers.forEach { $0.cancel() }
-        if projectionStarted {
+        if projectionStarted && !lostReported {
             sendHex(K1G.projectionStop)
             sendHex(K1G.projectionOff)
         }
+        flushFailSummary()
         log.add("Dash link stopped")
         lock.lock()
         tx = nil
@@ -95,11 +110,31 @@ final class DashLink {
         onStateChange?(.idle, nil)
     }
 
+    /// Stops sending without the goodbye packets (the dash is gone anyway).
+    private func stopTimersAndSocket() {
+        running = false
+        lock.lock()
+        let activeTimers = timers
+        timers.removeAll()
+        tx = nil
+        lock.unlock()
+        activeTimers.forEach { $0.cancel() }
+        flushFailSummary()
+    }
+
+    private var didReceive: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return receivedAny
+    }
+
     private func run() {
         guard !running else { return }
         running = true
         onStateChange?(.connecting, nil)
-        log.add("Connecting to dash \(config.dashIP) (mode: \(config.mode), SSID: '\(config.ssid)')")
+        // Automatic reconnects stay quiet until the dash answers (a parked bike can take many tries).
+        if !config.requireReply {
+            log.add("Connecting to dash \(config.dashIP) (mode: \(config.mode), SSID: '\(config.ssid)')")
+        }
 
         guard let rxSock = UDPSocket(port: listenPort, broadcast: true),
               let txSock = UDPSocket(port: controlPort, broadcast: useBroadcast) else {
@@ -135,6 +170,10 @@ final class DashLink {
         guard running else { return }
         if gotAuth {
             log.add("Authentication OK")
+        } else if config.requireReply && !didReceive {
+            stopTimersAndSocket()
+            fail("No answer from the dash")
+            return
         } else {
             log.add("Auth timeout – check the SSID in Dash settings matches the dash Wi-Fi exactly, or restart the bike. Continuing anyway.")
         }
@@ -153,8 +192,7 @@ final class DashLink {
         sendHex(K1G.navContext)
         sendHex(K1G.emptyLists)
 
-        let card = K1G.routeCard(title: config.routeTitle, projectionOn: false)
-        let cardOn = K1G.routeCard(title: config.routeTitle, projectionOn: true)
+        let card = liveCard(projectionOn: false)
         for i in 0..<4 {
             send(card)
             if i < 3 { Thread.sleep(forTimeInterval: 0.35) }
@@ -174,18 +212,49 @@ final class DashLink {
 
         sendNavInfo()
         startTimer(interval: 1.0) { [weak self] in self?.sendNavInfo() }
-        send(cardOn)
-        startTimer(interval: 1.0) { [weak self] in self?.send(cardOn) }
+        send(liveCard(projectionOn: true))
+        startTimer(interval: 1.0) { [weak self] in
+            guard let self else { return }
+            self.send(self.liveCard(projectionOn: true))
+        }
+    }
+
+    private func currentNav() -> (UInt8, Double, Double) {
+        navProvider?() ?? (K1G.maneuverContinue, 500, 500)
+    }
+
+    /// Route card with the same turn code and remaining distance as the nav
+    /// packet, so the two never disagree on the dash.
+    private func liveCard(projectionOn: Bool) -> [UInt8] {
+        let (maneuver, _, remaining) = currentNav()
+        return K1G.routeCard(title: config.routeTitle, projectionOn: projectionOn,
+                             maneuver: maneuver, totalMeters: remaining)
     }
 
     private func sendNavInfo() {
-        let (maneuver, toTurn, remaining) = navProvider?() ?? (K1G.maneuverContinue, 500, 500)
+        let (maneuver, toTurn, remaining) = currentNav()
         send(K1G.activeNav(maneuver: maneuver, primaryMeters: toTurn, totalMeters: remaining))
     }
 
     private func tick() {
         send(K1G.heartbeat(batteryPercent: batteryPercent))
         send(K1G.metadata())
+        checkLinkHealth()
+    }
+
+    /// The dash sends acks and status several times a second; 10 s of silence
+    /// means it was switched off or the phone left its Wi-Fi.
+    private func checkLinkHealth() {
+        lock.lock()
+        let silent = Date().timeIntervalSince(lastReceive)
+        let heardBefore = receivedAny
+        let already = lostReported
+        if heardBefore && silent > 10 && !already { lostReported = true }
+        lock.unlock()
+        guard heardBefore, silent > 10, !already else { return }
+        log.add(String(format: "Dash silent for %.0f s – bike off or out of Wi-Fi range. Stopping this connection.", silent))
+        stopTimersAndSocket()
+        onStateChange?(.lost, "Dash not responding – bike off or Wi-Fi lost")
     }
 
     private func startTimer(interval: Double, _ block: @escaping () -> Void) {
@@ -218,8 +287,43 @@ final class DashLink {
                 useBroadcast = false
                 tx.send(b, to: destination, port: controlPort)
             } else {
-                log.add("Send failed errno \(err)")
+                noteSendFailure(err)
             }
+        }
+    }
+
+    /// Called with `lock` held. Logs the first failure, then one line every 10 s.
+    private func noteSendFailure(_ err: Int32) {
+        if config.requireReply && !receivedAny { return }   // quiet reconnect attempt
+        failCount += 1
+        lastFailErrno = err
+        let now = Date()
+        if failCount == 1 && now.timeIntervalSince(lastFailLog) > 10 {
+            log.add("Send failed errno \(err)\(Self.errnoHint(err))")
+            lastFailLog = now
+            failCount = 0
+        } else if now.timeIntervalSince(lastFailLog) > 10 {
+            log.add("Send failed \(failCount) times in the last 10 s (last errno \(err)\(Self.errnoHint(err)))")
+            lastFailLog = now
+            failCount = 0
+        }
+    }
+
+    private func flushFailSummary() {
+        lock.lock()
+        let count = failCount
+        let err = lastFailErrno
+        failCount = 0
+        lock.unlock()
+        if count > 0 { log.add("Send failed \(count) more times (last errno \(err)\(Self.errnoHint(err)))") }
+    }
+
+    private static func errnoHint(_ err: Int32) -> String {
+        switch err {
+        case 51: return " – network unreachable"
+        case 64: return " – dash is off"
+        case 65: return " – no route to dash"
+        default: return ""
         }
     }
 
@@ -238,6 +342,10 @@ final class DashLink {
                 continue
             }
             let (data, from) = packet
+            lock.lock()
+            lastReceive = Date()
+            receivedAny = true
+            lock.unlock()
             for seg in K1G.segments(data) {
                 let key = K1G.hex2(Int(seg.type)) + "." + K1G.hex2(Int(seg.sub))
                 counts[key, default: 0] += 1

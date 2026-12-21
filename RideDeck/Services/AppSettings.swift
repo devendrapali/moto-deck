@@ -12,7 +12,9 @@ enum SettingsKey {
     static let dashIP = "dashIP"
     static let dashMode = "dashMode"            // "auto", "broadcast", "unicast"
     static let dashFPS = "dashFPS"
-    static let dashSafeInset = "dashSafeInset"
+    /// v2 (2026-12-21): the grid photo showed the dash shows almost the whole
+    /// picture, so the default dropped to 8 and earlier values (e.g. 40) reset.
+    static let dashSafeInset = "dashSafeInsetV2"
     static let dashReplyCommands = "dashReplyCommands"
     static let dashHostname = "dashHostname"
     static let dashAutoConnect = "dashAutoConnect"
@@ -41,7 +43,8 @@ enum AppSettings {
         let v = d.integer(forKey: SettingsKey.dashFPS)
         return v == 0 ? 4 : min(max(v, 2), 12)
     }
-    static var dashSafeInset: Double { d.object(forKey: SettingsKey.dashSafeInset) as? Double ?? 14 }
+    static let defaultSafeInset = 8.0
+    static var dashSafeInset: Double { d.object(forKey: SettingsKey.dashSafeInset) as? Double ?? defaultSafeInset }
     static var dashReplyCommands: Bool { d.bool(forKey: SettingsKey.dashReplyCommands) }
     static var dashEncoder: String { d.string(forKey: SettingsKey.dashEncoder) ?? "software" }
     static var dashVideoKbps: Int {

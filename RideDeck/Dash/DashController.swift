@@ -16,6 +16,9 @@ final class DashController: ObservableObject {
     @Published var showGrid = false {
         didSet { mutate { $0.showGrid = showGrid } }
     }
+    /// Turn-icon test: the maneuver code being sent instead of the real one.
+    @Published private(set) var iconTestCode: Int?
+    @Published private(set) var reconnecting = false
 
     private var link: DashLink?
     private var encoder: DashVideoEncoder?     // only touched on videoQueue
@@ -33,6 +36,16 @@ final class DashController: ObservableObject {
     private var images: [(UIImage, String)] = []
     private var imageIndex = 0
 
+    // Automatic reconnect after the dash goes quiet (bike off, out of range).
+    private var routeTitle = "Moto Deck"
+    private var reconnectUntil: Date?
+    private var reconnectAttempts = 0
+    private var iconTestTimer: Timer?
+
+    // Route and turn notes for the connection log.
+    private var routeLogLines: [String] = []
+    private var lastLoggedTurn = ""
+
     private let log = DashLog.shared
 
     init() {
@@ -49,38 +62,56 @@ final class DashController: ObservableObject {
 
     func connect(routeTitle: String) {
         guard link == nil else { return }
-        let ssid = AppSettings.dashSSID
-        guard !ssid.isEmpty else {
+        guard !AppSettings.dashSSID.isEmpty else {
             state = .failed
             message = "Enter your dash Wi-Fi name (SSID) in Dash settings first."
             return
         }
         UIDevice.current.isBatteryMonitoringEnabled = true
+        cancelReconnect()
         log.beginSession()
-        let config = DashLink.Config(ssid: ssid, dashIP: AppSettings.dashIP, mode: AppSettings.dashMode,
+        routeLogLines.forEach { log.add($0) }
+        lastLoggedTurn = ""
+        self.routeTitle = routeTitle.isEmpty ? "Moto Deck" : routeTitle
+        openLink(requireReply: false)
+    }
+
+    private func openLink(requireReply: Bool) {
+        var config = DashLink.Config(ssid: AppSettings.dashSSID, dashIP: AppSettings.dashIP, mode: AppSettings.dashMode,
                                      hostname: AppSettings.dashHostname,
-                                     routeTitle: routeTitle.isEmpty ? "Moto Deck" : routeTitle,
+                                     routeTitle: routeTitle,
                                      frameRate: AppSettings.dashFPS,
                                      replyToCommands: AppSettings.dashReplyCommands)
+        config.requireReply = requireReply
         let newLink = DashLink(config: config)
         newLink.navProvider = { [weak self] in
             guard let self else { return (K1G.maneuverContinue, 500, 500) }
             self.lock.lock(); defer { self.lock.unlock() }
-            return self.navValues
+            var values = self.navValues
+            if let code = self.frameData.iconTestCode { values.0 = UInt8(code) }
+            return values
         }
         newLink.onButton = { [weak self] button in
             DispatchQueue.main.async { self?.handle(button) }
         }
-        newLink.onStateChange = { [weak self] newState, msg in
-            DispatchQueue.main.async { self?.linkChanged(newState, msg) }
+        newLink.onStateChange = { [weak self, weak newLink] newState, msg in
+            DispatchQueue.main.async {
+                // Ignore late news from a link that was already replaced or stopped.
+                guard let self, let newLink, self.link === newLink else { return }
+                self.linkChanged(newState, msg)
+            }
         }
         link = newLink
-        message = nil
-        state = .connecting
+        if !requireReply {
+            message = nil
+            state = .connecting
+        }
         newLink.start()
     }
 
     func disconnect() {
+        cancelReconnect()
+        stopIconTest()
         stopVideo()
         link?.stop()
         link = nil
@@ -89,6 +120,23 @@ final class DashController: ObservableObject {
     }
 
     private func linkChanged(_ newState: DashLink.State, _ msg: String?) {
+        if reconnecting {
+            // Keep showing "Dash not responding" while retrying quietly.
+            switch newState {
+            case .connected:
+                log.add("Reconnected to the dash after \(reconnectAttempts) attempt(s)")
+                cancelReconnect()
+                state = .connected
+                message = nil
+                startVideo()
+            case .failed:
+                link = nil
+                scheduleReconnect()
+            default:
+                break
+            }
+            return
+        }
         state = newState
         if let msg { message = msg }
         switch newState {
@@ -99,9 +147,77 @@ final class DashController: ObservableObject {
             link = nil
         case .idle:
             stopVideo()
+        case .lost:
+            stopVideo()
+            link = nil
+            reconnecting = true
+            reconnectAttempts = 0
+            reconnectUntil = Date().addingTimeInterval(20 * 60)
+            message = "Dash not responding (bike off or Wi-Fi lost). Reconnecting automatically when it's back…"
+            scheduleReconnect()
         default:
             break
         }
+    }
+
+    private func scheduleReconnect() {
+        guard reconnecting, let until = reconnectUntil else { return }
+        guard Date() < until else {
+            log.add("Gave up reconnecting after 20 minutes")
+            cancelReconnect()
+            state = .failed
+            message = "Lost the dash. Tap Connect when the bike is on."
+            log.endSession()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self, self.reconnecting, self.link == nil else { return }
+            self.reconnectAttempts += 1
+            // Log only now and then: a parked bike can take many tries.
+            if self.reconnectAttempts == 1 || self.reconnectAttempts % 10 == 0 {
+                self.log.add("Reconnect attempt \(self.reconnectAttempts)…")
+            }
+            self.openLink(requireReply: true)
+        }
+    }
+
+    private func cancelReconnect() {
+        reconnecting = false
+        reconnectUntil = nil
+    }
+
+    // MARK: Turn-icon test
+
+    /// Sends maneuver codes 0x00, 0x01, … one after another (3 s each) and
+    /// shows the code on the dash, so a video tells us which icon is which.
+    func startIconTest(from code: Int = 0) {
+        setIconTestCode(max(0, min(0x7F, code)))
+        iconTestTimer?.invalidate()
+        iconTestTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            guard let self, let code = self.iconTestCode else { return }
+            if code >= 0x7F { self.stopIconTest() } else { self.setIconTestCode(code + 1) }
+        }
+    }
+
+    func stepIconTest(_ delta: Int) {
+        guard let code = iconTestCode else { return }
+        iconTestTimer?.invalidate()
+        iconTestTimer = nil
+        setIconTestCode(max(0, min(0x7F, code + delta)))
+    }
+
+    func stopIconTest() {
+        iconTestTimer?.invalidate()
+        iconTestTimer = nil
+        guard iconTestCode != nil else { return }
+        setIconTestCode(nil)
+        log.add("Turn icon test stopped")
+    }
+
+    private func setIconTestCode(_ code: Int?) {
+        iconTestCode = code
+        mutate { $0.iconTestCode = code }
+        if let code { log.add(String(format: "Turn icon test: code 0x%02X (%d)", code, code)) }
     }
 
     // MARK: Video
@@ -196,8 +312,29 @@ final class DashController: ObservableObject {
         lock.unlock()
     }
 
-    func setRoute(_ points: [CLLocationCoordinate2D]) {
-        renderer.setRoute(points)
+    func setRoute(_ route: PlannedRoute?) {
+        renderer.setRoute(route?.points ?? [])
+        routeLogLines = route.map(Self.describe) ?? []
+        lastLoggedTurn = ""
+        if isActive { routeLogLines.forEach { log.add($0) } }
+    }
+
+    /// The route's turn list for the log: Google's text and code, where the
+    /// turn is, and which way the line actually bends there (to check
+    /// Google's left/right against the map).
+    private static func describe(_ route: PlannedRoute) -> [String] {
+        var lines = [String(format: "Route to %@: %.1f km, %d steps (%@)", route.destinationName,
+                            route.distanceMeters / 1000, route.steps.count, route.travelMode)]
+        for (i, step) in route.steps.enumerated() {
+            let at = route.coordinate(atDistance: step.startDistance)
+            let bend = route.bend(atDistance: step.startDistance)
+            let side = abs(bend) < 20 ? "straight" : (bend > 0 ? "right" : "left")
+            lines.append(String(format: "  %d. at %.1f km (%.5f, %.5f) %@ [%@] – line bends %@ %+.0f°",
+                                i + 1, step.startDistance / 1000, at.latitude, at.longitude,
+                                step.instruction.isEmpty ? "(no text)" : step.instruction,
+                                step.googleManeuver.isEmpty ? "-" : step.googleManeuver, side, bend))
+        }
+        return lines
     }
 
     func update(speedKmh: Double, tripKm: Double, rideSeconds: Double, averageKmh: Double,
@@ -224,6 +361,19 @@ final class DashController: ObservableObject {
             navValues = (K1G.maneuverContinue, 0, 0)
         }
         lock.unlock()
+        logTurnChange(nav, location: location)
+    }
+
+    /// One log line whenever the next turn changes, with where we were.
+    private func logTurnChange(_ nav: NavSnapshot?, location: CLLocationCoordinate2D?) {
+        guard isActive, let nav else { return }
+        let key = nav.instruction + "|" + nav.maneuver.rawValue
+        guard key != lastLoggedTurn else { return }
+        lastLoggedTurn = key
+        let here = location.map { String(format: " at (%.5f, %.5f)", $0.latitude, $0.longitude) } ?? ""
+        log.add(String(format: "Next turn: %@ [%@] in %.0f m, %.1f km left%@",
+                       nav.instruction, nav.maneuver.rawValue, nav.distanceToTurn,
+                       nav.remainingMeters / 1000, here))
     }
 
     func setImages(_ list: [(Data, String)]) {

@@ -21,7 +21,7 @@ final class AppModel: ObservableObject {
 
     init() {
         nav.onRouteChanged = { [weak self] route in
-            self?.dash.setRoute(route?.points ?? [])
+            self?.dash.setRoute(route)
             if let points = route?.points, points.count > 1 {
                 // Download the dash map along the route while we still have signal.
                 Task.detached(priority: .utility) {

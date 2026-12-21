@@ -76,6 +76,7 @@ struct RouteStep {
     var maneuver: Maneuver
     var startDistance: Double      // metres along the whole route
     var length: Double
+    var googleManeuver = ""        // Google's own code, e.g. ROUNDABOUT_LEFT (for the dash log)
 }
 
 struct PlannedRoute {
@@ -230,7 +231,8 @@ enum RoutesAPI {
                 steps.append(RouteStep(instruction: step.navigationInstruction?.instructions ?? "",
                                        maneuver: Maneuver(google: step.navigationInstruction?.maneuver),
                                        startDistance: start,
-                                       length: max(end - start, step.distanceMeters ?? 0)))
+                                       length: max(end - start, step.distanceMeters ?? 0),
+                                       googleManeuver: step.navigationInstruction?.maneuver ?? ""))
             }
             legEnds.append(cumulative.last ?? 0)
         }
@@ -301,5 +303,46 @@ enum Geo {
         let mPerDegLon = 111_320.0 * cos(origin.latitude * .pi / 180)
         return XY(x: (c.longitude - origin.longitude) * mPerDegLon,
                   y: (c.latitude - origin.latitude) * mPerDegLat)
+    }
+}
+
+extension PlannedRoute {
+    /// The point `meters` along the route line.
+    func coordinate(atDistance meters: Double) -> CLLocationCoordinate2D {
+        guard let first = points.first, points.count == cumulative.count, points.count > 1 else {
+            return points.first ?? CLLocationCoordinate2D()
+        }
+        if meters <= 0 { return first }
+        var lo = 0
+        var hi = cumulative.count - 1
+        if meters >= cumulative[hi] { return points[hi] }
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2
+            if cumulative[mid] <= meters { lo = mid } else { hi = mid }
+        }
+        let span = cumulative[hi] - cumulative[lo]
+        let t = span > 0 ? (meters - cumulative[lo]) / span : 0
+        let a = points[lo], b = points[hi]
+        return CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * t,
+                                      longitude: a.longitude + (b.longitude - a.longitude) * t)
+    }
+
+    /// How much the route turns at `meters`: degrees, positive = right,
+    /// from the heading 40 m before to the heading 40 m after.
+    func bend(atDistance meters: Double, span: Double = 40) -> Double {
+        let before = coordinate(atDistance: max(0, meters - span))
+        let here = coordinate(atDistance: meters)
+        let after = coordinate(atDistance: meters + span)
+        let inHeading = Self.heading(from: before, to: here)
+        let outHeading = Self.heading(from: here, to: after)
+        var diff = outHeading - inHeading
+        while diff > 180 { diff -= 360 }
+        while diff < -180 { diff += 360 }
+        return diff
+    }
+
+    private static func heading(from a: CLLocationCoordinate2D, to b: CLLocationCoordinate2D) -> Double {
+        let p = Geo.project(b, origin: a)
+        return atan2(p.x, p.y) * 180 / .pi
     }
 }
