@@ -343,6 +343,7 @@ final class DashController: ObservableObject {
         let battery = level < 0 ? 100 : Int(level * 100)
         link?.batteryPercent = battery
         let safeInset = AppSettings.dashSafeInset
+        let theme = DashMapTheme.current(at: location)
         mutate {
             $0.speedKmh = speedKmh
             $0.tripKm = tripKm
@@ -353,6 +354,7 @@ final class DashController: ObservableObject {
             $0.course = course
             $0.phoneBattery = battery
             $0.safeInset = safeInset
+            $0.mapTheme = theme
         }
         lock.lock()
         if let nav {
@@ -416,6 +418,7 @@ final class DashController: ObservableObject {
         var data = frameData
         lock.unlock()
         data.safeInset = AppSettings.dashSafeInset
+        data.mapTheme = DashMapTheme.current(at: data.location)
         return renderer.makeImage(data)
     }
 

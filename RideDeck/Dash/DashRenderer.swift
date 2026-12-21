@@ -43,6 +43,8 @@ struct DashFrameData {
     /// Turn-icon test: the code sent to the dash, drawn big so a video of
     /// the dash shows which icon belongs to which code.
     var iconTestCode: Int?
+    /// Dark or light map (the dash has a day and a night look).
+    var mapTheme: MapTheme = .dark
     var accent = UIColor(red: 1.0, green: 0.55, blue: 0.1, alpha: 1)
 }
 
@@ -93,6 +95,7 @@ final class DashRenderer {
     static let size = CGSize(width: 526, height: 300)
     /// Background of the dark map style, used where a tile is still missing.
     static let mapBackground = UIColor(red: 0x1c / 255.0, green: 0x1c / 255.0, blue: 0x1e / 255.0, alpha: 1)
+    static let lightMapBackground = UIColor(red: 0xf2 / 255.0, green: 0xf1 / 255.0, blue: 0xec / 255.0, alpha: 1)
 
     /// Route geometry is set once per route, not copied every frame.
     var routePoints: [CLLocationCoordinate2D] = []
@@ -331,7 +334,8 @@ final class DashRenderer {
         }
 
         // 1. Tiles (map colour underneath, so a missing tile isn't a black hole)
-        Self.mapBackground.setFill()
+        let light = d.mapTheme == .light
+        (light ? Self.lightMapBackground : Self.mapBackground).setFill()
         ctx.fill(full)
         ctx.saveGState()
         ctx.translateBy(x: anchor.x, y: anchor.y)
@@ -346,7 +350,7 @@ final class DashRenderer {
                 // +0.5 px overlap hides hairline seams between rotated tiles.
                 let dest = CGRect(x: CGFloat(tx * 256) - center.x, y: CGFloat(ty * 256) - center.y,
                                   width: 256.5, height: 256.5)
-                drawTile(z: tileZoom, x: tx, y: ty, in: dest)
+                drawTile(z: tileZoom, x: tx, y: ty, theme: d.mapTheme, in: dest)
             }
         }
         ctx.restoreGState()
@@ -420,25 +424,25 @@ final class DashRenderer {
         let attrRight = vp.maxX(from: 250, to: 282) - 6
         let attrWidth = attrRight - DashViewport.bubble.maxX - 10
         text("Google", at: CGPoint(x: attrRight, y: 250), size: 13, weight: .semibold,
-             color: UIColor(white: 0.9, alpha: 1), align: .right, width: attrWidth)
+             color: UIColor(white: light ? 0.25 : 0.9, alpha: 1), align: .right, width: attrWidth)
         text(MapTileStore.shared.attribution, at: CGPoint(x: attrRight, y: 268), size: 9,
-             weight: .regular, color: UIColor(white: 0.75, alpha: 1), align: .right, width: attrWidth)
+             weight: .regular, color: UIColor(white: light ? 0.3 : 0.75, alpha: 1), align: .right, width: attrWidth)
     }
 
     /// Draws one map tile in tile-zoom world units. A tile that hasn't
     /// downloaded yet is stood in for by the other zoom level's tiles.
-    private func drawTile(z: Int, x: Int, y: Int, in dest: CGRect) {
+    private func drawTile(z: Int, x: Int, y: Int, theme: MapTheme, in dest: CGRect) {
         let n = 1 << z
         guard y >= 0 && y < n else { return }
         let wx = (x % n + n) % n
         let store = MapTileStore.shared
-        if let tile = store.tile(MapTileStore.Key(z: z, x: wx, y: y)) {
+        if let tile = store.tile(MapTileStore.Key(z: z, x: wx, y: y, theme: theme)) {
             tile.draw(in: dest)
             return
         }
         if z == 16 {
             // Quarter of the zoom-15 parent, enlarged.
-            guard let parent = store.tile(MapTileStore.Key(z: 15, x: wx / 2, y: y / 2), download: false),
+            guard let parent = store.tile(MapTileStore.Key(z: 15, x: wx / 2, y: y / 2, theme: theme), download: false),
                   let cg = parent.cgImage else { return }
             let half = CGFloat(cg.width) / 2
             let crop = CGRect(x: CGFloat(wx % 2) * half, y: CGFloat(y % 2) * half, width: half, height: half)
@@ -448,7 +452,7 @@ final class DashRenderer {
             let w = (dest.width - 0.5) / 2
             for cy in 0..<2 {
                 for cx in 0..<2 {
-                    let key = MapTileStore.Key(z: 16, x: wx * 2 + cx, y: y * 2 + cy)
+                    let key = MapTileStore.Key(z: 16, x: wx * 2 + cx, y: y * 2 + cy, theme: theme)
                     guard let child = store.tile(key, download: false) else { continue }
                     child.draw(in: CGRect(x: dest.minX + CGFloat(cx) * w, y: dest.minY + CGFloat(cy) * w,
                                           width: w + 0.5, height: w + 0.5))

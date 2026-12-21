@@ -21,6 +21,7 @@ enum SettingsKey {
     static let dashEncoder = "dashEncoder"          // "software" (works locked) or "hardware"
     static let dashVideoKbps = "dashVideoKbps"
     static let dashMapTiles = "dashMapTiles"
+    static let dashMapTheme = "dashMapTheme"        // "auto" (sunrise/sunset), "dark", "light"
     static let dashTiles = "dashboardTiles"
     static let googleKeyName = "googleMapsApiKey"
 }
@@ -53,6 +54,7 @@ enum AppSettings {
     }
     /// Download Google map tiles along the route for the dash map.
     static var dashMapTiles: Bool { d.object(forKey: SettingsKey.dashMapTiles) as? Bool ?? true }
+    static var dashMapTheme: String { d.string(forKey: SettingsKey.dashMapTheme) ?? "auto" }
     static var dashHostname: String {
         let v = d.string(forKey: SettingsKey.dashHostname) ?? ""
         return v.isEmpty ? "iPhone" : v

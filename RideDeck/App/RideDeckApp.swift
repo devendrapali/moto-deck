@@ -51,6 +51,22 @@ struct RootView: View {
                 .tag(4)
         }
         .task { bootstrap() }
+        .onOpenURL { model.handleIncoming($0) }
+        .overlay(alignment: .top) {
+            if model.resolvingShare {
+                Label("Opening Google Maps place…", systemImage: "map")
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 4)
+            }
+        }
+        .alert("Google Maps link", isPresented: Binding(get: { model.shareError != nil },
+                                                        set: { if !$0 { model.shareError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.shareError ?? "")
+        }
         .onChange(of: dashImages.map(\.caption)) { _, _ in pushImages() }
     }
 
@@ -104,6 +120,9 @@ struct MoreView: View {
                     }
                     NavigationLink { RideHistoryView() } label: {
                         Label("Ride history", systemImage: "clock.arrow.circlepath")
+                    }
+                    NavigationLink { SavedPlacesView() } label: {
+                        Label("Saved places", systemImage: "star")
                     }
                 }
                 Section {

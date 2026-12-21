@@ -16,7 +16,10 @@ struct RoutePlannerView: View {
     var onDone: (() -> Void)?
 
     @EnvironmentObject private var model: AppModel
+    @Environment(\.modelContext) private var context
     @Query(sort: \Trip.plannedDate, order: .reverse) private var trips: [Trip]
+    @Query(sort: [SortDescriptor(\SavedPlace.sortOrder), SortDescriptor(\SavedPlace.createdAt)])
+    private var savedPlaces: [SavedPlace]
     @AppStorage(SettingsKey.dashSSID) private var dashSSID = ""
     @AppStorage("plannerMapStyle") private var styleRaw = PlannerMapStyle.standard.rawValue
     @AppStorage("plannerTraffic") private var traffic = false
@@ -33,6 +36,9 @@ struct RoutePlannerView: View {
     @State private var searching = false
     @State private var searchError: String?
     @State private var useDash = true
+    @State private var savingStop: MapStop?
+    @State private var saveName = ""
+    @State private var showSavedPlaces = false
     @FocusState private var searchFocused: Bool
 
     /// Explicit so it stays internal (@Query adds a private stored property).
@@ -54,6 +60,23 @@ struct RoutePlannerView: View {
         .onAppear {
             hasKey = MapsSDK.configureIfPossible()
             LocationService.shared.requestOneShot()
+            takeSharedPlace()
+        }
+        .onChange(of: model.pendingPlace) { _, _ in takeSharedPlace() }
+        .alert("Save place", isPresented: Binding(get: { savingStop != nil }, set: { if !$0 { savingStop = nil } })) {
+            TextField("Name, e.g. Home or Office", text: $saveName)
+            Button("Save") { saveStop() }
+            Button("Cancel", role: .cancel) { savingStop = nil }
+        } message: {
+            Text("Saved places appear as buttons above the map for one-tap navigation.")
+        }
+        .sheet(isPresented: $showSavedPlaces) {
+            NavigationStack {
+                SavedPlacesView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showSavedPlaces = false } }
+                    }
+            }
         }
     }
 
@@ -77,6 +100,7 @@ struct RoutePlannerView: View {
             VStack(spacing: 6) {
                 searchBar
                 if !results.isEmpty { resultsList }
+                if results.isEmpty && !searchFocused && !savedPlaces.isEmpty { savedPlacesRow }
                 if let searchError {
                     Text(searchError)
                         .font(.caption)
@@ -94,7 +118,7 @@ struct RoutePlannerView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search a place", text: $searchText)
+            TextField("Search a place or paste a Google Maps link", text: $searchText)
                 .focused($searchFocused)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
@@ -113,6 +137,16 @@ struct RoutePlannerView: View {
                     ForEach(PlannerMapStyle.allCases) { Text($0.title).tag($0.rawValue) }
                 }
                 Toggle("Traffic", isOn: $traffic)
+                Button {
+                    pasteMapsLink()
+                } label: {
+                    Label("Paste Google Maps link", systemImage: "doc.on.clipboard")
+                }
+                Button {
+                    showSavedPlaces = true
+                } label: {
+                    Label("Saved places", systemImage: "star")
+                }
                 if !trips.isEmpty {
                     Menu("Load a planned trip") {
                         ForEach(trips) { trip in
@@ -126,6 +160,27 @@ struct RoutePlannerView: View {
         }
         .padding(10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// One-tap buttons for saved places (scrolls sideways when there are many).
+    private var savedPlacesRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(savedPlaces) { place in
+                    Button {
+                        go(to: place)
+                    } label: {
+                        Label(place.name, systemImage: place.symbol)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 
     private var resultsList: some View {
@@ -232,6 +287,17 @@ struct RoutePlannerView: View {
                 .font(.subheadline)
                 .lineLimit(1)
             Spacer()
+            if stop.coordinate != nil {
+                Button {
+                    saveName = isSaved(stop) ? "" : (stop.name.hasPrefix("Pin ") || stop.name == "Dropped pin" ? "" : stop.name)
+                    savingStop = stop
+                } label: {
+                    Image(systemName: isSaved(stop) ? "star.fill" : "star")
+                        .foregroundStyle(isSaved(stop) ? .yellow : .secondary)
+                }
+                .buttonStyle(.borderless)
+                .disabled(isSaved(stop))
+            }
             Button {
                 remove(stop.id)
             } label: {
@@ -369,6 +435,11 @@ struct RoutePlannerView: View {
     private func runSearch() {
         let query = searchText.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return }
+        if GoogleMapsShare.looksLikeMapsLink(query) {
+            searchText = ""
+            Task { await model.openShared(text: query) }
+            return
+        }
         searching = true
         searchError = nil
         Task { @MainActor in
@@ -381,6 +452,58 @@ struct RoutePlannerView: View {
                 results = []
                 searchError = error.localizedDescription
             }
+        }
+    }
+
+    // MARK: Saved and shared places
+
+    private func go(to place: SavedPlace) {
+        searchFocused = false
+        results = []
+        let c = place.coordinate
+        setDestination(c, name: place.name)
+        camera = MapCameraRequest(target: .focus(c))
+    }
+
+    private func isSaved(_ stop: MapStop) -> Bool {
+        guard let c = stop.coordinate else { return false }
+        return savedPlaces.contains { abs($0.latitude - c.latitude) < 0.00005 && abs($0.longitude - c.longitude) < 0.00005 }
+    }
+
+    private func saveStop() {
+        guard let stop = savingStop, let c = stop.coordinate else { return }
+        let typed = saveName.trimmingCharacters(in: .whitespaces)
+        let name = typed.isEmpty ? stop.name : typed
+        let next = (savedPlaces.map(\.sortOrder).max() ?? -1) + 1
+        context.insert(SavedPlace(name: name, address: stop.name == name ? "" : stop.name,
+                                  latitude: c.latitude, longitude: c.longitude, sortOrder: next))
+        try? context.save()
+        if let i = stops.firstIndex(where: { $0.id == stop.id }) { stops[i].name = name }
+        savingStop = nil
+    }
+
+    private func pasteMapsLink() {
+        guard let text = UIPasteboard.general.string, !text.isEmpty else {
+            model.shareError = "The clipboard is empty. In Google Maps tap Share → Copy, then try again."
+            return
+        }
+        Task { await model.openShared(text: text) }
+    }
+
+    /// Picks up a place shared from Google Maps as the destination.
+    private func takeSharedPlace() {
+        guard let place = model.pendingPlace else { return }
+        model.pendingPlace = nil
+        searchFocused = false
+        results = []
+        if let c = place.coordinate {
+            setDestination(c, name: place.name.isEmpty ? nil : place.name)
+            camera = MapCameraRequest(target: .focus(c))
+        } else {
+            // A place name/address: Google Routes finds it; the pin goes where the route ends.
+            let stop = MapStop(name: place.name, query: place.query, coordinate: nil)
+            if stops.isEmpty { stops.append(stop) } else { stops[stops.count - 1] = stop }
+            schedulePreview()
         }
     }
 

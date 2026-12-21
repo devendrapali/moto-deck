@@ -19,6 +19,7 @@ struct DashView: View {
     @AppStorage(SettingsKey.dashEncoder) private var encoderMode = "software"
     @AppStorage(SettingsKey.dashVideoKbps) private var videoKbps = 500
     @AppStorage(SettingsKey.dashMapTiles) private var mapTiles = true
+    @AppStorage(SettingsKey.dashMapTheme) private var mapTheme = "auto"
     @State private var tileCacheText = ""
 
     @State private var preview: UIImage?
@@ -63,6 +64,11 @@ struct DashView: View {
                     Stepper("Video quality: \(videoKbps) kbit/s", value: $videoKbps, in: 200...1500, step: 100)
                 }
                 Toggle("Google map on the dash", isOn: $mapTiles)
+                Picker("Map look", selection: $mapTheme) {
+                    Text("Auto (day / night)").tag("auto")
+                    Text("Dark").tag("dark")
+                    Text("Light").tag("light")
+                }
                 if !tileCacheText.isEmpty {
                     LabeledContent("Downloaded map", value: tileCacheText)
                 }
@@ -73,7 +79,7 @@ struct DashView: View {
             } header: {
                 Text("Video & map")
             } footer: {
-                Text("The software encoder keeps the dash picture running with the phone locked in your pocket. The hardware encoder uses a little less battery but iOS pauses it when the screen locks. Lower the quality if the dash picture stutters. When navigation starts, map tiles along the route are downloaded (needs \"Map Tiles API\" on your Google key). Changes apply on the next connect.")
+                Text("The software encoder keeps the dash picture running with the phone locked in your pocket. The hardware encoder uses a little less battery but iOS pauses it when the screen locks. Lower the quality if the dash picture stutters. Map look \"Auto\" shows the light map from sunrise to sunset and the dark map at night, like the dash's own auto mode (the dash uses a light sensor the app can't read, so in tunnels or heavy cloud they may differ for a while). When navigation starts, map tiles along the route are downloaded – in Auto both looks (needs \"Map Tiles API\" on your Google key). Changes apply on the next connect.")
             }
 
             iconTestSection

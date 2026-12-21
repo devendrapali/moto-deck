@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		5A1C0E7D2B3F4A6E8D9C0B11 /* GoogleMaps in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1C0E7D2B3F4A6E8D9C0B12 /* GoogleMaps */; };
 		4D46DD4AF5CDCC2545A8EF3B /* RideDeckWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1C7052EC5FC02E5BD365EC48 /* RideDeckWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		9953A93509C1656B48FF651A /* RideDeckShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8F141EBFE8383B12B9CB5F4A /* RideDeckShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -18,6 +19,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 80AFD1644594A244159D19D4;
 			remoteInfo = RideDeckWidgetsExtension;
+		};
+		54F95DF4C7836A469CFFA590 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9C7B380036DCDC79B15CD895;
+			remoteInfo = RideDeckShareExtension;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -29,6 +37,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				4D46DD4AF5CDCC2545A8EF3B /* RideDeckWidgetsExtension.appex in Embed Foundation Extensions */,
+				9953A93509C1656B48FF651A /* RideDeckShareExtension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -40,12 +49,15 @@
 		1C7052EC5FC02E5BD365EC48 /* RideDeckWidgetsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RideDeckWidgetsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		FFA4BF6CCD9374A51A326ED6 /* App-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "App-Info.plist"; sourceTree = "<group>"; };
 		A8C3E3BAE0F6A9CFC0A3F869 /* Widgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Widgets-Info.plist"; sourceTree = "<group>"; };
+		8F141EBFE8383B12B9CB5F4A /* RideDeckShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RideDeckShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		3AAED58CECFBBCFAA254B026 /* Share-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Share-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		30BAE363BF904CFF4BA52B3A /* RideDeck */ = {isa = PBXFileSystemSynchronizedRootGroup; path = RideDeck; sourceTree = "<group>"; };
 		A01B5CB932856B6168E43F89 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
 		2EC315634F7785AE43927C87 /* RideDeckWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = RideDeckWidgets; sourceTree = "<group>"; };
+		69723FD068E5654AEC8C9832 /* RideDeckShare */ = {isa = PBXFileSystemSynchronizedRootGroup; path = RideDeckShare; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -64,6 +76,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		33ED87D5C04A0BCD1A0FBEF0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -73,6 +92,7 @@
 				30BAE363BF904CFF4BA52B3A /* RideDeck */,
 				A01B5CB932856B6168E43F89 /* Shared */,
 				2EC315634F7785AE43927C87 /* RideDeckWidgets */,
+				69723FD068E5654AEC8C9832 /* RideDeckShare */,
 				2245023265AE4CF87D02C8B6 /* Config */,
 				86024CAD1E83101D97359D73 /* Products */,
 			);
@@ -83,6 +103,7 @@
 			children = (
 				FFA4BF6CCD9374A51A326ED6 /* App-Info.plist */,
 				A8C3E3BAE0F6A9CFC0A3F869 /* Widgets-Info.plist */,
+				3AAED58CECFBBCFAA254B026 /* Share-Info.plist */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -92,6 +113,7 @@
 			children = (
 				81918909E83595C8F4212CCC /* RideDeck.app */,
 				1C7052EC5FC02E5BD365EC48 /* RideDeckWidgetsExtension.appex */,
+				8F141EBFE8383B12B9CB5F4A /* RideDeckShareExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -112,6 +134,7 @@
 			);
 			dependencies = (
 				2254342BECCEAFBD04538E0A /* PBXTargetDependency */,
+				E1E0220BB44ADCEECCA5161D /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				30BAE363BF904CFF4BA52B3A /* RideDeck */,
@@ -148,6 +171,28 @@
 			productReference = 1C7052EC5FC02E5BD365EC48 /* RideDeckWidgetsExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		9C7B380036DCDC79B15CD895 /* RideDeckShareExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 60AB9F45B54628F7FD82E5D5 /* Build configuration list for PBXNativeTarget "RideDeckShareExtension" */;
+			buildPhases = (
+				3DDEE79CF827D97A029B8D84 /* Sources */,
+				33ED87D5C04A0BCD1A0FBEF0 /* Frameworks */,
+				D9B94BE585C5B2EC8A3AF1F8 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				69723FD068E5654AEC8C9832 /* RideDeckShare */,
+			);
+			name = RideDeckShareExtension;
+			packageProductDependencies = (
+			);
+			productName = RideDeckShareExtension;
+			productReference = 8F141EBFE8383B12B9CB5F4A /* RideDeckShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -162,6 +207,9 @@
 						CreatedOnToolsVersion = 16.0;
 					};
 					80AFD1644594A244159D19D4 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					9C7B380036DCDC79B15CD895 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -185,6 +233,7 @@
 			targets = (
 				F495B914FDA58E598BF95849 /* RideDeck */,
 				80AFD1644594A244159D19D4 /* RideDeckWidgetsExtension */,
+				9C7B380036DCDC79B15CD895 /* RideDeckShareExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -198,6 +247,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		3D24D5CD49A4CC903FBFD515 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D9B94BE585C5B2EC8A3AF1F8 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -221,6 +277,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		3DDEE79CF827D97A029B8D84 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -228,6 +291,11 @@
 			isa = PBXTargetDependency;
 			target = 80AFD1644594A244159D19D4 /* RideDeckWidgetsExtension */;
 			targetProxy = 431387EB7262E1CFC79B125E /* PBXContainerItemProxy */;
+		};
+		E1E0220BB44ADCEECCA5161D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9C7B380036DCDC79B15CD895 /* RideDeckShareExtension */;
+			targetProxy = 54F95DF4C7836A469CFFA590 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -397,6 +465,50 @@
 			};
 			name = Release;
 		};
+		A86E7AA09B5631EEBCB585AC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Share-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Moto Deck";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BASE_BUNDLE_ID).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		0F12C6AE89A9D4E9D113E9F5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Share-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Moto Deck";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BASE_BUNDLE_ID).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -423,6 +535,15 @@
 			buildConfigurations = (
 				4608FF1AE87409B9DB7D1D39 /* Debug */,
 				518C0B42BD770F1BD6205413 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		60AB9F45B54628F7FD82E5D5 /* Build configuration list for PBXNativeTarget "RideDeckShareExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A86E7AA09B5631EEBCB585AC /* Debug */,
+				0F12C6AE89A9D4E9D113E9F5 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

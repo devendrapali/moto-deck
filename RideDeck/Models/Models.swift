@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import CoreLocation
 
 // MARK: - Bike
 
@@ -394,10 +395,49 @@ final class EmergencyContact {
     }
 }
 
+// MARK: - Saved places
+
+/// A place the rider saved for quick navigation (Home, Office, a café…).
+/// As many as wanted; shown as buttons above the Ride map.
+@Model
+final class SavedPlace {
+    var name: String
+    var address: String          // shown under the name; may be empty
+    var latitude: Double
+    var longitude: Double
+    var sortOrder: Int
+    var createdAt: Date
+
+    init(name: String, address: String = "", latitude: Double, longitude: Double, sortOrder: Int = 0) {
+        self.name = name
+        self.address = address
+        self.latitude = latitude
+        self.longitude = longitude
+        self.sortOrder = sortOrder
+        self.createdAt = Date()
+    }
+
+    var coordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
+
+    /// Icon picked from the name, so Home and Office stand out.
+    var symbol: String {
+        let n = name.lowercased()
+        if n.contains("home") || n.contains("house") || n.contains("ghar") { return "house.fill" }
+        if n.contains("office") || n.contains("work") { return "briefcase.fill" }
+        if n.contains("fuel") || n.contains("petrol") || n.contains("pump") { return "fuelpump.fill" }
+        if n.contains("service") || n.contains("workshop") || n.contains("garage") { return "wrench.and.screwdriver.fill" }
+        if n.contains("cafe") || n.contains("café") || n.contains("coffee") { return "cup.and.saucer.fill" }
+        if n.contains("hotel") || n.contains("stay") || n.contains("lodge") { return "bed.double.fill" }
+        return "star.fill"
+    }
+}
+
 enum AppSchema {
     static let models: [any PersistentModel.Type] = [
         Bike.self, Ride.self, MaintenanceItem.self, ServiceRecord.self,
         FuelEntry.self, Expense.self, Trip.self, DocumentItem.self,
-        DashImage.self, EmergencyContact.self,
+        DashImage.self, EmergencyContact.self, SavedPlace.self,
     ]
 }

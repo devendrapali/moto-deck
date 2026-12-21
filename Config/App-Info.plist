@@ -19,6 +19,17 @@
 	<string>Unlock your document wallet.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Moto Deck shared place</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>motodeck</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>comgooglemaps</string>

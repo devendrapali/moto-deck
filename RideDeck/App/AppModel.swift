@@ -16,6 +16,10 @@ final class AppModel: ObservableObject {
     @Published var activeQueries: [String] = []    // what Google gets (address or "lat, lng")
     @Published var startError: String?
     @Published var isStarting = false
+    /// A place shared from Google Maps, waiting for the route planner to pick it up.
+    @Published var pendingPlace: SharedPlace?
+    @Published var shareError: String?
+    @Published var resolvingShare = false
 
     private var timer: Timer?
 
@@ -25,7 +29,8 @@ final class AppModel: ObservableObject {
             if let points = route?.points, points.count > 1 {
                 // Download the dash map along the route while we still have signal.
                 Task.detached(priority: .utility) {
-                    let result = await MapTileStore.shared.prefetch(route: points)
+                    let themes = DashMapTheme.prefetchThemes(at: points.first)
+                    let result = await MapTileStore.shared.prefetch(route: points, themes: themes)
                     if result.needed > 0 {
                         DashLog.shared.add("Map tiles: \(result.needed) along route, \(result.downloaded) downloaded, \(result.failed) failed")
                     }
@@ -39,6 +44,31 @@ final class AppModel: ObservableObject {
     }
 
     var isRiding: Bool { recorder.isRecording }
+
+    // MARK: Places shared from Google Maps
+
+    /// `motodeck://share?text=<shared text or link>` from the share extension.
+    func handleIncoming(_ url: URL) {
+        guard url.scheme?.lowercased() == "motodeck" else { return }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let text = items.first { $0.name == "text" || $0.name == "url" }?.value ?? ""
+        guard !text.isEmpty else { return }
+        Task { @MainActor in await openShared(text: text) }
+    }
+
+    /// Resolves a Google Maps link and hands it to the route planner (Ride tab).
+    @MainActor
+    func openShared(text: String) async {
+        shareError = nil
+        resolvingShare = true
+        defer { resolvingShare = false }
+        selectedTab = 1
+        do {
+            pendingPlace = try await GoogleMapsShare.resolve(text: text)
+        } catch {
+            shareError = error.localizedDescription
+        }
+    }
 
     // MARK: Ride lifecycle
 

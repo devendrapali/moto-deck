@@ -77,6 +77,9 @@ struct LiveRideView: View {
             .padding()
         }
         .fullScreenCover(isPresented: $rideMode) { RideModeView() }
+        .onChange(of: model.pendingPlace) { _, place in
+            if place != nil { showPlanner = true }   // shared from Google Maps mid-ride
+        }
         .sheet(isPresented: $showPlanner) {
             NavigationStack {
                 RoutePlannerView(mode: .duringRide) { showPlanner = false }

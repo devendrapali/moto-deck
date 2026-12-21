@@ -1,7 +1,16 @@
 import UIKit
 import CoreLocation
 
-/// Google Map Tiles API (2D roadmap tiles, dark style) for the dash map.
+/// The two looks of the dash map. The dash itself switches between a dark
+/// and a light look (auto by light); see `DashMapTheme` for how we pick.
+enum MapTheme: String, CaseIterable {
+    case dark, light
+
+    /// Cache folder / session name. Bump the number when a style changes.
+    var styleVersion: String { self == .dark ? "dark-v1" : "light-v1" }
+}
+
+/// Google Map Tiles API (2D roadmap tiles, dark or light style) for the dash map.
 ///
 /// Tiles along the route are downloaded when navigation starts and kept in
 /// the Caches folder, so the dash map is drawn from local files and keeps
@@ -14,6 +23,7 @@ final class MapTileStore {
         var z: Int
         var x: Int
         var y: Int
+        var theme: MapTheme = .dark
     }
 
     /// Shown on the dash next to the Google wordmark (required attribution).
@@ -33,7 +43,6 @@ final class MapTileStore {
         lock.unlock()
     }
 
-    private let styleVersion = "dark-v1"
     private let lock = NSLock()
     private var memory: [Key: UIImage] = [:]
     private var memoryOrder: [Key] = []
@@ -44,7 +53,7 @@ final class MapTileStore {
     /// Separate connections for tiles the dash needs right now, so they
     /// don't wait behind the route prefetch.
     private let urgentSession: URLSession
-    private let cacheDir: URL
+    private let cacheRoot: URL
 
     private init() {
         let config = URLSessionConfiguration.default
@@ -58,9 +67,15 @@ final class MapTileStore {
         urgent.requestCachePolicy = .reloadIgnoringLocalCacheData
         urgentSession = URLSession(configuration: urgent)
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        cacheDir = caches.appendingPathComponent("MapTiles/\(styleVersion)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+        cacheRoot = caches.appendingPathComponent("MapTiles", isDirectory: true)
+        for theme in MapTheme.allCases {
+            try? FileManager.default.createDirectory(at: cacheDir(theme), withIntermediateDirectories: true)
+        }
         DispatchQueue.global(qos: .utility).async { self.purgeOldTiles() }
+    }
+
+    private func cacheDir(_ theme: MapTheme) -> URL {
+        cacheRoot.appendingPathComponent(theme.styleVersion, isDirectory: true)
     }
 
     // MARK: Tile access (any thread)
@@ -95,7 +110,7 @@ final class MapTileStore {
     }
 
     private func fileURL(_ key: Key) -> URL {
-        cacheDir.appendingPathComponent("\(key.z)_\(key.x)_\(key.y).png")
+        cacheDir(key.theme).appendingPathComponent("\(key.z)_\(key.x)_\(key.y).png")
     }
 
     private func fetchLater(_ key: Key) {
@@ -135,8 +150,8 @@ final class MapTileStore {
     /// Downloads the tiles covering a corridor along the route.
     /// Returns (tiles needed, tiles downloaded now, failures).
     @discardableResult
-    func prefetch(route: [CLLocationCoordinate2D], zooms: [Int] = [15, 16], radius: Int = 1,
-                  limit: Int = 3000) async -> (needed: Int, downloaded: Int, failed: Int) {
+    func prefetch(route: [CLLocationCoordinate2D], themes: [MapTheme] = [.dark], zooms: [Int] = [15, 16],
+                  radius: Int = 1, limit: Int = 3000) async -> (needed: Int, downloaded: Int, failed: Int) {
         guard AppSettings.dashMapTiles, route.count > 1, !AppSettings.googleApiKey.isEmpty else { return (0, 0, 0) }
         // Both zoom levels in route order (start of the route first), so the
         // first kilometres are ready quickly instead of all of zoom 15 first.
@@ -151,9 +166,11 @@ final class MapTileStore {
         let ordered = tagged.enumerated()
             .sorted { a, b in a.element.progress != b.element.progress ? a.element.progress < b.element.progress : a.offset < b.offset }
             .map { $0.element.key }
-        let wanted = Array(ordered.prefix(limit))
+        let routeKeys = Array(ordered.prefix(limit))
+        // Each look in turn (the one in use first), whole route each.
+        let wanted = themes.flatMap { theme in routeKeys.map { Key(z: $0.z, x: $0.x, y: $0.y, theme: theme) } }
         let missing = wanted.filter { !FileManager.default.fileExists(atPath: fileURL($0).path) }
-        await updateAttribution(route: route)
+        await updateAttribution(route: route, theme: themes.first ?? .dark)
         guard !missing.isEmpty else { return (wanted.count, 0, 0) }
 
         var downloaded = 0
@@ -237,7 +254,7 @@ final class MapTileStore {
 
     private func download(_ key: Key, urgent: Bool = false) async -> Bool {
         do {
-            let session = try await sessionToken()
+            let session = try await sessionToken(key.theme)
             let apiKey = AppSettings.googleApiKey
             var comps = URLComponents(string: "https://tile.googleapis.com/v1/2dtiles/\(key.z)/\(key.x)/\(key.y)")!
             comps.queryItems = [URLQueryItem(name: "session", value: session), URLQueryItem(name: "key", value: apiKey)]
@@ -247,7 +264,7 @@ final class MapTileStore {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if status == 401 || status == 403 {
                 // Expired session or key problem: get a fresh session next time.
-                UserDefaults.standard.removeObject(forKey: sessionKey)
+                UserDefaults.standard.removeObject(forKey: sessionKey(key.theme))
                 setError("Map tiles: Google refused (\(status)). Enable \"Map Tiles API\" for your key.")
                 return false
             }
@@ -262,13 +279,13 @@ final class MapTileStore {
         }
     }
 
-    private var sessionKey: String { "mapTilesSession.\(styleVersion)" }
-    private var sessionExpiryKey: String { "mapTilesSessionExpiry.\(styleVersion)" }
+    private func sessionKey(_ theme: MapTheme) -> String { "mapTilesSession.\(theme.styleVersion)" }
+    private func sessionExpiryKey(_ theme: MapTheme) -> String { "mapTilesSessionExpiry.\(theme.styleVersion)" }
 
-    private func sessionToken() async throws -> String {
+    private func sessionToken(_ theme: MapTheme) async throws -> String {
         let d = UserDefaults.standard
-        if let token = d.string(forKey: sessionKey),
-           d.double(forKey: sessionExpiryKey) > Date().timeIntervalSince1970 + 3600 {
+        if let token = d.string(forKey: sessionKey(theme)),
+           d.double(forKey: sessionExpiryKey(theme)) > Date().timeIntervalSince1970 + 3600 {
             return token
         }
         let apiKey = AppSettings.googleApiKey
@@ -281,7 +298,7 @@ final class MapTileStore {
             "mapType": "roadmap",
             "language": "en-US",
             "region": "NP",
-            "styles": Self.darkStyle,
+            "styles": theme == .dark ? Self.darkStyle : Self.lightStyle,
         ]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await urlSession.data(for: req)
@@ -293,14 +310,14 @@ final class MapTileStore {
                           userInfo: [NSLocalizedDescriptionKey: "createSession failed (\(status)) \(text.prefix(160))"])
         }
         let expiry = Double(parsed.expiry ?? "") ?? Date().addingTimeInterval(86_400 * 10).timeIntervalSince1970
-        d.set(parsed.session, forKey: sessionKey)
-        d.set(expiry, forKey: sessionExpiryKey)
+        d.set(parsed.session, forKey: sessionKey(theme))
+        d.set(expiry, forKey: sessionExpiryKey(theme))
         return parsed.session
     }
 
     /// Fetches the copyright line for the route area (shown on the dash).
-    private func updateAttribution(route: [CLLocationCoordinate2D]) async {
-        guard let session = try? await sessionToken() else { return }
+    private func updateAttribution(route: [CLLocationCoordinate2D], theme: MapTheme) async {
+        guard let session = try? await sessionToken(theme) else { return }
         let lats = route.map(\.latitude), lons = route.map(\.longitude)
         guard let north = lats.max(), let south = lats.min(), let east = lons.max(), let west = lons.min() else { return }
         var comps = URLComponents(string: "https://tile.googleapis.com/tile/v1/viewport")!
@@ -331,16 +348,21 @@ final class MapTileStore {
     /// Tiles are refreshed after two weeks.
     private func purgeOldTiles() {
         let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(at: cacheDir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
         let cutoff = Date().addingTimeInterval(-14 * 86_400)
-        for file in files {
-            let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-            if date < cutoff { try? fm.removeItem(at: file) }
+        for theme in MapTheme.allCases {
+            guard let files = try? fm.contentsOfDirectory(at: cacheDir(theme), includingPropertiesForKeys: [.contentModificationDateKey]) else { continue }
+            for file in files {
+                let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                if date < cutoff { try? fm.removeItem(at: file) }
+            }
         }
     }
 
     func cacheSizeText() -> String {
-        let files = (try? FileManager.default.contentsOfDirectory(at: cacheDir, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        let fm = FileManager.default
+        let files = MapTheme.allCases.flatMap { theme in
+            (try? fm.contentsOfDirectory(at: cacheDir(theme), includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        }
         let bytes = files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
         return "\(files.count) tiles, \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))"
     }
@@ -350,8 +372,10 @@ final class MapTileStore {
         memory.removeAll()
         memoryOrder.removeAll()
         lock.unlock()
-        try? FileManager.default.removeItem(at: cacheDir)
-        try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+        for theme in MapTheme.allCases {
+            try? FileManager.default.removeItem(at: cacheDir(theme))
+            try? FileManager.default.createDirectory(at: cacheDir(theme), withIntermediateDirectories: true)
+        }
     }
 
     /// Dark map that suits the black dash and stays readable in sunlight.
@@ -368,4 +392,60 @@ final class MapTileStore {
         ["featureType": "water", "elementType": "geometry", "stylers": [["color": "#0b2540"]]],
         ["featureType": "landscape.natural", "elementType": "geometry", "stylers": [["color": "#1f2a1f"]]],
     ]
+
+    /// Light map for the dash's day look: Google's normal colours, without
+    /// shop/transit clutter so roads and names stand out.
+    private static let lightStyle: [[String: Any]] = [
+        ["elementType": "labels.icon", "stylers": [["visibility": "off"]]],
+        ["featureType": "poi", "stylers": [["visibility": "off"]]],
+        ["featureType": "transit", "stylers": [["visibility": "off"]]],
+        ["featureType": "road", "elementType": "geometry.stroke", "stylers": [["color": "#b8b8b8"]]],
+        ["featureType": "road.highway", "elementType": "geometry.fill", "stylers": [["color": "#ffd27a"]]],
+    ]
+}
+
+/// Picks the dash map's look: the setting "Dark" / "Light", or "Auto",
+/// which follows the sun at the rider's position (light from sunrise to
+/// sunset). The dash's own auto mode uses its light sensor, which the app
+/// can't read, so sunrise/sunset is the closest match.
+enum DashMapTheme {
+    static let kathmandu = CLLocationCoordinate2D(latitude: 27.7172, longitude: 85.3240)
+
+    static func current(at location: CLLocationCoordinate2D?, date: Date = Date()) -> MapTheme {
+        switch AppSettings.dashMapTheme {
+        case "dark": return .dark
+        case "light": return .light
+        default: return sunElevation(at: location ?? kathmandu, date: date) > 0 ? .light : .dark
+        }
+    }
+
+    /// Looks to download for a route: the one in use first; both in Auto
+    /// (a ride can run past sunset).
+    static func prefetchThemes(at location: CLLocationCoordinate2D?) -> [MapTheme] {
+        let now = current(at: location)
+        guard AppSettings.dashMapTheme == "auto" else { return [now] }
+        return [now, now == .dark ? .light : .dark]
+    }
+
+    /// Sun height above the horizon in degrees (NOAA approximation, ±0.5°).
+    static func sunElevation(at c: CLLocationCoordinate2D, date: Date) -> Double {
+        let rad = Double.pi / 180
+        let days = date.timeIntervalSince1970 / 86_400 - 10_957.5        // since J2000.0
+        let meanLongitude = normalized(280.460 + 0.9856474 * days)
+        let meanAnomaly = normalized(357.528 + 0.9856003 * days) * rad
+        let eclipticLongitude = (meanLongitude + 1.915 * sin(meanAnomaly) + 0.020 * sin(2 * meanAnomaly)) * rad
+        let obliquity = (23.439 - 0.0000004 * days) * rad
+        let declination = asin(sin(obliquity) * sin(eclipticLongitude))
+        let rightAscension = atan2(cos(obliquity) * sin(eclipticLongitude), cos(eclipticLongitude))
+        let siderealDegrees = normalized(280.46061837 + 360.98564736629 * days + c.longitude)
+        let hourAngle = siderealDegrees * rad - rightAscension
+        let latitude = c.latitude * rad
+        let sinElevation = sin(latitude) * sin(declination) + cos(latitude) * cos(declination) * cos(hourAngle)
+        return asin(max(-1, min(1, sinElevation))) / rad
+    }
+
+    private static func normalized(_ degrees: Double) -> Double {
+        let r = degrees.truncatingRemainder(dividingBy: 360)
+        return r < 0 ? r + 360 : r
+    }
 }
