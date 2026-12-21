@@ -14,15 +14,21 @@ enum GoogleKeyCheck {
 
     static func runAll() async -> [Result] {
         async let places: Result = check(api: "Places API (New)", usedFor: "search", request: placesRequest())
-        async let geocode: Result = check(api: "Geocoding API", usedFor: "names for dropped pins", request: geocodeRequest())
+        async let geocode: Result = check(api: "Geocoding API", usedFor: "names for dropped pins", request: geocodeRequest(),
+                                          billed: .geocoding)
         async let tiles: Result = check(api: "Map Tiles API", usedFor: "map on the dash", request: tilesRequest())
         return await [places, geocode, tiles]
     }
 
-    private static func check(api: String, usedFor: String, request: URLRequest) async -> Result {
+    /// `billed`: the test request counts toward that API's free allowance.
+    /// (The Places test asks for IDs only and the tiles test only opens a
+    /// session, which Google doesn't charge for.)
+    private static func check(api: String, usedFor: String, request: URLRequest,
+                              billed: GoogleAPI? = nil) async -> Result {
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             let status: Int = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 200, errorMessage(data).isEmpty, let billed { ApiUsage.record(billed) }
             let message: String = errorMessage(data)
             // The Geocoding API answers 200 with status REQUEST_DENIED.
             let ok: Bool = status == 200 && message.isEmpty

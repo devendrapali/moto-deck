@@ -37,6 +37,11 @@ struct SettingsView: View {
                     Text(keyStatus).font(.footnote).foregroundStyle(keyStatus.hasPrefix("✓") ? .green : .red)
                 }
                 keyDiagnostics
+                NavigationLink {
+                    GoogleUsageView()
+                } label: {
+                    Label("Google usage this month", systemImage: "chart.bar")
+                }
                 Picker("Route type", selection: $travelMode) {
                     Text("Two-wheeler").tag("TWO_WHEELER")
                     Text("Car (driving)").tag("DRIVE")

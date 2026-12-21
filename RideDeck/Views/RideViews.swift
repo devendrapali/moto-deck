@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import UIKit
+import CoreLocation
 
 struct RideTabView: View {
     @EnvironmentObject private var model: AppModel
@@ -325,15 +326,16 @@ struct RideHistoryView: View {
 struct RideDetailView: View {
     @Bindable var ride: Ride
     @State private var gpxURL: URL?
+    @State private var showFullMap = false
+    @AppStorage("plannerMapStyle") private var styleRaw = PlannerMapStyle.standard.rawValue
 
     var body: some View {
         let track = ride.track
         List {
             Section {
-                TrackSketch(points: track)
-                    .frame(height: 220)
+                trackMap(track)
+                    .frame(height: 260)
                     .listRowInsets(EdgeInsets())
-                    .background(Color.black)
             }
             Section("Stats") {
                 LabeledContent("Distance", value: Fmt.km(ride.distanceKm, digits: 2))
@@ -365,5 +367,40 @@ struct RideDetailView: View {
         .navigationTitle(ride.title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { gpxURL = GPXExporter.file(for: ride) }
+    }
+
+    /// The ride on a Google map (free on iPhone); a plain line drawing if no Google key is set.
+    @ViewBuilder
+    private func trackMap(_ track: [TrackPoint]) -> some View {
+        let coords = track.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+        if MapsSDK.configureIfPossible() && coords.count > 1 {
+            ZStack(alignment: .topTrailing) {
+                RideTrackMapView(track: coords, style: PlannerMapStyle(rawValue: styleRaw) ?? .standard)
+                Button {
+                    showFullMap = true
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(9)
+                        .background(.regularMaterial, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(10)
+            }
+            .fullScreenCover(isPresented: $showFullMap) {
+                NavigationStack {
+                    RideTrackMapView(track: coords, style: PlannerMapStyle(rawValue: styleRaw) ?? .standard)
+                        .ignoresSafeArea(edges: .bottom)
+                        .navigationTitle(ride.title)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("Done") { showFullMap = false } }
+                        }
+                }
+            }
+        } else {
+            TrackSketch(points: track)
+                .background(Color.black)
+        }
     }
 }

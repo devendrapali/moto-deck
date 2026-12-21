@@ -197,6 +197,7 @@ enum RoutesAPI {
                 ?? String(data: data, encoding: .utf8) ?? ""
             throw RoutesAPIError.http(status, message)
         }
+        ApiUsage.record(.routes)        // billed even when Google finds no route
         guard let route = try JSONDecoder().decode(Response.self, from: data).routes?.first else {
             throw RoutesAPIError.noRoute
         }

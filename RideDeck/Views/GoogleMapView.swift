@@ -248,3 +248,77 @@ struct GoogleMapView: UIViewRepresentable {
         """
     }
 }
+
+/// A recorded ride drawn on a Google map (Maps SDK for iOS – no charge):
+/// orange track, green start, red finish, zoomed to fit. Pan and pinch to
+/// look closer.
+struct RideTrackMapView: UIViewRepresentable {
+    var track: [CLLocationCoordinate2D]
+    var style: PlannerMapStyle = .standard
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> GMSMapView {
+        let options = GMSMapViewOptions()
+        let first = track.first ?? CLLocationCoordinate2D(latitude: 27.7172, longitude: 85.3240)
+        options.camera = GMSCameraPosition(target: first, zoom: 13)
+        let map = GMSMapView(options: options)
+        map.settings.compassButton = true
+        map.settings.tiltGestures = false
+        map.settings.rotateGestures = false
+        switch style {
+        case .dark: map.mapStyle = try? GMSMapStyle(jsonString: GoogleMapView.Coordinator.darkStyleJSON)
+        case .satellite: map.mapType = .satellite
+        case .terrain: map.mapType = .terrain
+        case .hybrid: map.mapType = .hybrid
+        case .standard: break
+        }
+        context.coordinator.draw(track, on: map)
+        return map
+    }
+
+    func updateUIView(_ map: GMSMapView, context: Context) {
+        context.coordinator.fitIfNeeded(map)
+    }
+
+    final class Coordinator {
+        private var bounds = GMSCoordinateBounds()
+        private var fitted = false
+
+        func draw(_ track: [CLLocationCoordinate2D], on map: GMSMapView) {
+            guard track.count > 1 else { return }
+            let path = GMSMutablePath()
+            for c in track {
+                path.add(c)
+                bounds = bounds.includingCoordinate(c)
+            }
+            let outline = GMSPolyline(path: path)
+            outline.strokeWidth = 8
+            outline.strokeColor = UIColor(white: 0, alpha: 0.35)
+            outline.map = map
+            let line = GMSPolyline(path: path)
+            line.strokeWidth = 5
+            line.strokeColor = .systemOrange
+            line.map = map
+            let start = GMSMarker(position: track[0])
+            start.icon = GMSMarker.markerImage(with: .systemGreen)
+            start.title = "Start"
+            start.map = map
+            let end = GMSMarker(position: track[track.count - 1])
+            end.icon = GMSMarker.markerImage(with: .systemRed)
+            end.title = "Finish"
+            end.map = map
+            // The view has no size yet; fit once SwiftUI has laid it out.
+            DispatchQueue.main.async { [weak self, weak map] in
+                guard let self, let map else { return }
+                self.fitIfNeeded(map)
+            }
+        }
+
+        func fitIfNeeded(_ map: GMSMapView) {
+            guard !fitted, bounds.isValid, map.bounds.width > 0, map.bounds.height > 0 else { return }
+            fitted = true
+            map.moveCamera(GMSCameraUpdate.fit(bounds, with: UIEdgeInsets(top: 36, left: 28, bottom: 36, right: 28)))
+        }
+    }
+}

@@ -61,6 +61,7 @@ enum PlacesAPI {
             let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error?.message ?? ""
             throw PlacesError.http(status, message.isEmpty ? "Enable \"Places API (New)\" for your key." : message)
         }
+        ApiUsage.record(.places)
         let places = (try JSONDecoder().decode(Response.self, from: data).places) ?? []
         return places.prefix(8).compactMap { p -> PlaceResult? in
             guard let lat = p.location?.latitude, let lon = p.location?.longitude else { return nil }
@@ -89,8 +90,10 @@ enum PlacesAPI {
             var status: String?
         }
         guard let fetched = try? await URLSession.shared.data(for: req),
-              let parsed = try? JSONDecoder().decode(Response.self, from: fetched.0),
-              parsed.status == "OK",
+              let parsed = try? JSONDecoder().decode(Response.self, from: fetched.0) else { return nil }
+        // Answers 200 even when refused; only real answers are billed.
+        if parsed.status == "OK" || parsed.status == "ZERO_RESULTS" { ApiUsage.record(.geocoding) }
+        guard parsed.status == "OK",
               let address = parsed.results?.first?.formatted_address else { return nil }
         return shortName(address)
     }

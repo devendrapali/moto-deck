@@ -268,6 +268,7 @@ final class MapTileStore {
                 setError("Map tiles: Google refused (\(status)). Enable \"Map Tiles API\" for your key.")
                 return false
             }
+            if status == 200 { ApiUsage.record(.mapTiles) }
             guard status == 200, let image = UIImage(data: data) else { return false }
             try? data.write(to: fileURL(key), options: .atomic)
             if let ready = image.preparingForDisplay() { remember(key, ready) }
