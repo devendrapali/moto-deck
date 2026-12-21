@@ -48,6 +48,7 @@ struct DashboardView: View {
 
     @AppStorage(SettingsKey.dashTiles) private var tileList = DashboardTile.defaultList
     @AppStorage("headerVersion") private var headerVersion = 0
+    @AppStorage(SettingsKey.riderName) private var riderName = ""
     @State private var header: UIImage?
     @State private var editing = false
     @State private var showSOS = false
@@ -109,8 +110,8 @@ struct DashboardView: View {
 
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(bike?.name ?? "My bike").font(.title2.bold())
-                    Text(bike?.modelName ?? "").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                    Text(headerTitle).font(.title2.bold())
+                    Text(headerSubtitle).font(.subheadline).foregroundStyle(.white.opacity(0.8))
                 }
                 Spacer()
                 if let data = bike?.photo, let photo = UIImage(data: data) {
@@ -124,6 +125,19 @@ struct DashboardView: View {
         }
         .frame(height: 200)
         .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+    /// Rider name on top and the bike's name below; without a rider name, bike name and model.
+    private var headerTitle: String {
+        let rider: String = riderName.trimmingCharacters(in: .whitespaces)
+        if !rider.isEmpty { return rider }
+        return bike?.name ?? "My bike"
+    }
+
+    private var headerSubtitle: String {
+        let rider: String = riderName.trimmingCharacters(in: .whitespaces)
+        if !rider.isEmpty { return bike?.name ?? "" }
+        return bike?.modelName ?? ""
     }
 
     private var quickActions: some View {
@@ -221,12 +235,26 @@ struct DashboardEditView: View {
     @Query private var bikes: [Bike]
     @AppStorage(SettingsKey.dashTiles) private var tileList = DashboardTile.defaultList
     @AppStorage("headerVersion") private var headerVersion = 0
+    @AppStorage(SettingsKey.riderName) private var riderName = ""
     @State private var order: [DashboardTile] = []
     @State private var enabled = Set<DashboardTile>()
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    TextField("Rider name", text: $riderName)
+                        .textContentType(.name)
+                        .submitLabel(.done)
+                    if let bike = bikes.first {
+                        TextField("Bike name", text: Binding(get: { bike.name }, set: { bike.name = $0 }))
+                            .submitLabel(.done)
+                    }
+                } header: {
+                    Text("Header text")
+                } footer: {
+                    Text("Shown on the header picture: rider name on top, bike name below. Leave the rider name empty to show the bike name and model instead. The bike model is set in Garage.")
+                }
                 Section("Header picture") {
                     PhotoPickerButton(maxDimension: 2000, onPick: { data in
                         FileStore.save(data, as: "header.jpg")

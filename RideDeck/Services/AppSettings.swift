@@ -4,6 +4,7 @@ import Security
 /// Keys used with @AppStorage in views and read directly by services.
 enum SettingsKey {
     static let currency = "currency"
+    static let riderName = "riderName"
     static let travelMode = "travelMode"
     static let voiceGuidance = "voiceGuidance"
     static let autoOdometer = "autoOdometer"
