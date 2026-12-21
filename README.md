@@ -111,7 +111,7 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 
 1. **Fork** this repository to your own GitHub account. Public repositories get the Mac build minutes for free.
 2. Open the **Actions** tab of your fork and enable workflows if asked. Every push to `main` runs **Build unsigned IPA**; you can also start it with **Run workflow**. It takes about 5–10 minutes.
-3. When the run is green, open it and download the **RideDeck-ipa-1.0.N** artifact. A higher N is a newer build. Unzip it to get **RideDeck-1.0.N.ipa**.
+3. When the run is green, open it and download the **MotoDeck-ipa-1.0.N** artifact. A higher N is a newer build. Unzip it to get **MotoDeck-1.0.N.ipa**.
 4. In **Sideloadly**, drop in the .ipa, enter your Apple ID and press **Start**.
    - Keep **automatic refresh** turned on: apps signed with a free Apple ID stop opening after 7 days unless refreshed.
    - The app contains three parts (app, lock-screen widget, share extension). A free Apple ID allows a limited number of app IDs per week, so avoid installing many different apps in the same week.

@@ -5,9 +5,9 @@
 Personal iPhone companion app for a **Royal Enfield Himalayan 450**, built for one rider in Nepal (Kathmandu, UTC+05:45). Not affiliated with Royal Enfield. Replaces the official RE app's features the owner cares about, without its "screen must stay on during navigation" problem.
 
 ## How it gets built and installed
-- The owner develops on Windows/VS Code without relying on a local Mac build. **Builds run on GitHub Actions** (`.github/workflows/build-ipa.yml`, `macos-15`, latest Xcode), producing an **unsigned `RideDeck.ipa`** artifact.
+- The owner develops on Windows/VS Code without relying on a local Mac build. **Builds run on GitHub Actions** (`.github/workflows/build-ipa.yml`, `macos-15`, latest Xcode), producing an **unsigned IPA** artifact (named `MotoDeck-…` since 2026-12-21; the .app inside is still `RideDeck.app`).
 - Installed with **Sideloadly** using a **free Apple ID** (7-day signing; Sideloadly's automatic refresh keeps it alive). No paid developer account → no special entitlements (no multicast, no App Groups, no push).
-- **Versioning:** the workflow sets `MARKETING_VERSION` = `APP_VERSION` (workflow env, "1.0") + `.` + `github.run_number` and `CURRENT_PROJECT_VERSION` = run number, so the artifact is `RideDeck-ipa-1.0.N` containing `RideDeck-1.0.N.ipa`. The app shows it in Settings → App version. The pbxproj still says 1.0 / 1 (local builds).
+- **Versioning:** the workflow sets `MARKETING_VERSION` = `APP_VERSION` (workflow env, "1.0") + `.` + `github.run_number` and `CURRENT_PROJECT_VERSION` = run number, so the artifact is `MotoDeck-ipa-1.0.N` containing `MotoDeck-1.0.N.ipa`. The app shows it in Settings → App version. The pbxproj still says 1.0 / 1 (local builds).
 - Failed builds upload a `build-errors` artifact (`errors.txt`, `build.log`). Ask the owner for `errors.txt` when a build fails.
 - Repo: github.com/devendrapali/ride-deck (public).
 - The code was written without a compiler. When changing code, be careful with braces (a stray `}` broke one build) and with YAML (a `: ` inside a plain scalar broke the workflow).
