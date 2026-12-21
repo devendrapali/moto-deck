@@ -31,6 +31,7 @@ struct RootView: View {
     @EnvironmentObject private var dash: DashController
     @Query private var bikes: [Bike]
     @Query(sort: \DashImage.createdAt) private var dashImages: [DashImage]
+    @AppStorage("acceptedTermsVersion") private var acceptedTerms: Int = 0
 
     var body: some View {
         TabView(selection: $model.selectedTab) {
@@ -68,6 +69,9 @@ struct RootView: View {
             Text(model.shareError ?? "")
         }
         .onChange(of: dashImages.map(\.caption)) { _, _ in pushImages() }
+        .sheet(isPresented: Binding(get: { acceptedTerms < AppInfo.termsVersion }, set: { _ in })) {
+            DisclaimerSheet { acceptedTerms = AppInfo.termsVersion }
+        }
     }
 
     private func bootstrap() {
@@ -129,6 +133,14 @@ struct MoreView: View {
                     NavigationLink { SettingsView() } label: {
                         Label("Settings", systemImage: "gearshape")
                     }
+                }
+                Section("About") {
+                    NavigationLink { DeveloperView() } label: {
+                        Label("Developer", systemImage: "person.crop.circle")
+                    }
+                    NavigationLink { LegalView() } label: {
+                        Label("Disclaimer & privacy", systemImage: "checkmark.shield")
+                    }
                     NavigationLink { AboutView() } label: {
                         Label("About & licences", systemImage: "info.circle")
                     }
@@ -136,24 +148,5 @@ struct MoreView: View {
             }
             .navigationTitle("More")
         }
-    }
-}
-
-struct AboutView: View {
-    var body: some View {
-        List {
-            Section {
-                Text("Moto Deck is a personal companion app for your Royal Enfield. It is not made by, or affiliated with, Royal Enfield.")
-            }
-            Section("Dash connection") {
-                Text("The Tripper dash connection is a Swift port of better-dash by Norbert Feron and contributors (github.com/OpenMotoDash/better-dash), licensed under the Apache License 2.0. The protocol was reverse-engineered by that project; use it at your own risk and never rely on it for safety.")
-                    .font(.footnote)
-            }
-            Section("Navigation") {
-                Text("Maps, routes, place search and the dash map come from Google Maps Platform (Maps SDK for iOS, Routes, Places, Geocoding and Map Tiles APIs) using your own API key. Phone-only navigation opens the Google Maps app.")
-                    .font(.footnote)
-            }
-        }
-        .navigationTitle("About")
     }
 }

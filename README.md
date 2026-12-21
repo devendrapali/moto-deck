@@ -1,26 +1,45 @@
-# Moto Deck – a personal companion app for the Royal Enfield Himalayan 450
+# Moto Deck
 
-Moto Deck (project name: RideDeck) is an iPhone app (iOS 17+) for the Himalayan 450. It does the jobs of the official Royal Enfield app and adds a garage, a ride log and a document wallet.
+**Turn-by-turn Google navigation on the Royal Enfield Himalayan 450 Tripper dash, with your phone locked in your pocket.**
 
-**Why it exists:** the official app only keeps navigation on the Tripper dash while the phone screen stays on. That drains the battery and heats the phone. Moto Deck draws the dash picture itself and keeps sending it **with the phone locked in your pocket**. It uses **Google Maps** for the map, search and routes.
+Moto Deck is a free, open-source iPhone app (iOS 17+) for Himalayan 450 riders. It shows the route, turns and a live Google map on the bike's round TFT dash. Unlike the official app, it doesn't need the phone screen to stay on. It also keeps your ride log, maintenance plan, fuel and spending, trips, documents and emergency contacts in one place.
 
-> Personal project, not affiliated with Royal Enfield or Google. The dash connection is **experimental** and has not been tested on a bike yet (see [Status](#status)).
+> **Unofficial app.** Moto Deck is an independent hobby project. It is not made, endorsed or supported by Royal Enfield, Google or Apple. The dash connection is experimental and based on a reverse-engineered protocol. You use the app at your own risk; read the [Disclaimer](#disclaimer) before you ride.
+
+<p>
+<b>Developer:</b> <a href="https://devendrapali.com.np/">Devendra Pali</a> ·
+<a href="https://github.com/devendrapali/">GitHub</a> ·
+<a href="https://github.com/devendrapali/ride-deck/issues">Report a problem</a>
+</p>
 
 ---
 
 ## Contents
 
-1. [Features](#features)
-2. [How to use it](#how-to-use-it)
-3. [Install it (no Mac needed)](#install-it-no-mac-needed)
-4. [Google Maps API key](#google-maps-api-key)
-5. [Will Google charge me?](#will-google-charge-me)
-6. [Connect to the Himalayan dash](#connect-to-the-himalayan-dash)
-7. [Updating the app without losing data](#updating-the-app-without-losing-data)
-8. [Troubleshooting](#troubleshooting)
-9. [Status](#status)
-10. [For developers](#for-developers)
-11. [Licences and safety](#licences-and-safety)
+1. [Why Moto Deck](#why-moto-deck)
+2. [Features](#features)
+3. [What you need](#what-you-need)
+4. [Install](#install)
+5. [Set up your Google Maps API key](#set-up-your-google-maps-api-key)
+6. [Will Google charge me?](#will-google-charge-me)
+7. [Connect to the Himalayan dash](#connect-to-the-himalayan-dash)
+8. [Using the app](#using-the-app)
+9. [Updating without losing data](#updating-without-losing-data)
+10. [Troubleshooting](#troubleshooting)
+11. [Project status](#project-status)
+12. [Privacy](#privacy)
+13. [Disclaimer](#disclaimer)
+14. [Licence and credits](#licence-and-credits)
+15. [For developers](#for-developers)
+16. [Developer and support](#developer-and-support)
+
+---
+
+## Why Moto Deck
+
+The official Royal Enfield app only keeps navigation running on the Tripper dash while the phone screen stays on. On a long ride that drains the battery and heats up the phone.
+
+Moto Deck draws the dash picture itself, encodes the video on the phone's CPU and keeps sending it **while the phone is locked**. It uses **Google Maps** for the map, place search and routes.
 
 ---
 
@@ -30,197 +49,193 @@ Moto Deck (project name: RideDeck) is an iPhone app (iOS 17+) for the Himalayan 
 - **Plan on a Google map:**
   - Tap anywhere, or tap a place, to set the destination.
   - Long-press to add stops, drag pins to move them, or search for a place.
-  - Map styles: Standard, Dark, Satellite, Terrain, Hybrid. Traffic can be turned on.
-  - You see the route, distance and time before you start.
-- **Turn-by-turn from Google:**
-  - Routes come from the Google Routes API. Two-wheeler routing is used where Google offers it; in Nepal it isn't offered, so the app uses car routing and shows "car route".
-  - The app reroutes when you leave the route.
-- **Spoken directions:** optional and **off by default**. Turn them on in More → Settings; they play through the phone or your helmet intercom.
-- **Google Maps hand-off:** "Record ride + navigate in Google Maps app" records your ride while the Google Maps app does the navigating.
+  - Map styles: Standard, Dark, Satellite, Terrain, Hybrid, with optional traffic.
+  - See the route, distance and time before you start.
+- **Open places from the Google Maps app:** in Google Maps, tap **Share** and pick **Moto Deck**. The place opens in the planner, ready to navigate. You can also paste a Google Maps link into the search box.
+- **Saved places:** save as many places as you like (Home, Office, a favourite café…). Tap one to see the route, then start navigation.
+- **Turn-by-turn directions:** routes come from the Google Routes API. The app reroutes when you leave the route.
+- **Spoken directions:** optional and off by default. They play through the phone or your helmet intercom.
+- **Google Maps hand-off:** record your ride in Moto Deck while the Google Maps app does the navigating.
 
 ### Himalayan 450 Tripper dash (experimental)
-- **Pairing:** the app pairs with the Tripper TFT over the bike's Wi-Fi and streams a 526×300 picture to it.
-- **Four dash screens:**
-  - Google map with your route: heading-up, and zooms with your speed.
+- Pairs with the Tripper TFT over the bike's Wi-Fi and streams a picture to it.
+- **Dash screens**, switched with the handlebar joystick:
+  - Google map with your route: heading-up, zooming with your speed.
   - Big turn arrow with the distance to the turn.
   - Speed, time and trip stats.
-  - Your own pictures.
-- **Changing screens:** use the handlebar joystick. Starting navigation switches the dash to the map.
-- **Works with the phone locked:**
-  - The dash picture is drawn and video-encoded on the phone's CPU, so the screen doesn't need to be on.
-  - The map along your route is downloaded when navigation starts and kept for 14 days.
+  - Your own photos.
+- **Day and night map:** the dash map can follow sunrise and sunset, like the bike's own auto light/dark mode, or stay dark or light.
+- **Works with the phone locked:** the map along your route is downloaded when navigation starts and kept for 14 days.
+- **Auto-reconnect** if the link drops, and a dated connection log for every ride to help with troubleshooting.
 
 ### Riding
-- **Ride log:** distance, time, speed and a route sketch. Export GPX or view the ride in Google Maps.
+- **Ride log:** distance, time, speeds and the track on a Google map with start and finish pins. Export as GPX.
 - **Lock-screen stats:** a Live Activity and the Dynamic Island show speed, distance, time and the next turn.
-- **Ride Mode:** an optional black screen that saves battery while the app keeps running. Press and hold to exit.
-- **Rides without a route:** "Start ride without navigation" just records.
+- **Ride Mode:** an optional black screen that saves battery while the app keeps working.
 
 ### Garage
-- **Maintenance plan:** each item has a km interval and a time interval, and reminds you at whichever comes first.
-  - It starts with the items from the Himalayan 450 owner's manual: engine oil, oil filter, spark plug, air filter, coolant, throttle body, clutch cable, brake pads, brake fluid, chain and sprocket, chain lube, tyre pressure and more.
-  - The regular service defaults to **5,000 km or 6 months**, whichever comes first. The manual says 10,000 km / 12 months.
-  - These are only starting values: tap any item to change its interval. Swipe right on an item to mark it done today.
-- **Service history:** date, odometer, workshop, cost and notes. Ticking what was done also resets those items in the maintenance plan.
-- **Fuel log:** km/L is calculated between full-tank fills.
-- **Expenses and spending summary:** parts, gear, insurance, tax, tolls and more, with totals for the last 6 and 12 months.
+- **Maintenance plan** with km and time intervals and reminders. It starts with the items from the Himalayan 450 owner's manual; every interval can be changed.
+- **Service history:** date, odometer, workshop, cost and notes.
+- **Fuel log** with km/L between full-tank fills.
+- **Expenses and spending summary** for the last 6 and 12 months.
 
 ### Trips, documents and safety
-- **Trip planner:** save trips with stops in order, then use "Ride it now with the dash".
-- **Document wallet:**
-  - Store your licence, bluebook, insurance and other papers. Add them by camera scan or from photos.
-  - Expiry reminders and an optional Face ID lock.
-  - Stored only on the phone.
-- **SOS:** hold the button to text your Google Maps location to your emergency contacts. There are also one-tap calls to Nepal **Police 100**, **Ambulance 102** and **Traffic 103**.
+- **Trip planner:** save multi-stop trips and ride them later.
+- **Document wallet:** licence, bluebook, insurance and more, with expiry reminders and an optional Face ID lock.
+- **Emergency SOS:** hold the button to text your Google Maps location to your emergency contacts. One-tap calls to Nepal Police (100), Ambulance (102) and Traffic Police (103).
 
-### Home screen
-- **Custom dashboard:** your own header photo, a bike badge, and tiles you choose and reorder ("Customize").
-
-**Privacy:** all your data (rides, garage, documents) is stored only on your iPhone. The only data that leaves the phone is your Google requests (map, search, routes), which go straight to Google with your own key.
+### Also
+- **Custom home screen:** your own header photo, a bike badge and tiles you choose.
+- **Google usage screen:** see how many paid Google requests the app has made this month against Google's free monthly amounts.
 
 ---
 
-## How to use it
+## What you need
 
-The app has five tabs: **Home, Ride, Garage, Trips, More**.
-
-### First launch
-1. Allow **Location**. Choose "Always" if you want rides and the dash to keep working with the phone locked.
-2. Allow **Notifications** for maintenance and document reminders.
-3. Go to **More → Settings**, paste your Google API key, and tap **Save and test key**. See [Google Maps API key](#google-maps-api-key).
-4. In **Garage**, tap your bike at the top and enter your current **Odometer** reading. Maintenance reminders count from it.
-
-### Navigate somewhere
-1. Open the **Ride** tab.
-2. Set the destination: tap the map, tap a place, or use **Search a place**. Long-press to add a stop on the way, and drag a pin to move it.
-3. Check the distance and time in the card at the bottom.
-4. Leave **Show on Himalayan dash** on if you're connected to the bike.
-5. Tap **Start navigation**, then lock the phone and put it away.
-6. When you arrive, tap **End ride** to save it to your ride history (the clock button at the top right of the Ride tab).
-
-Start navigation while you still have mobile data, so the map for the route can be downloaded.
-
-### Keep the maintenance plan up to date
-1. Open **Garage → All maintenance items**.
-2. Tap an item to set:
-   - **Every … km** and **Or every … days**. Use 0 to ignore one of them.
-   - **Last done**: the odometer reading and date of the last service.
-3. After a service, swipe right on an item to mark it **Done** today. Or add the visit in **Service history** and tick what was done there.
-4. Number fields start empty with a grey "0". Just type the value; if you leave a field empty, it saves 0.
-
-### Log fuel and spending
-- **Garage → Fuel log:** add each fill-up. Tick **Filled to the top** on full fills to get accurate km/L.
-- **Garage → Other expenses:** parts, gear, insurance and so on. **Spending summary** shows the totals.
-
-### Documents and SOS
-- **More → Document wallet:** add a document, scan it with the camera, and set the expiry date to get a reminder.
-- **More → Emergency SOS:** add your emergency contacts once. In an emergency, hold the SOS button.
+- An **iPhone with iOS 17 or later**.
+- A **Royal Enfield Himalayan 450** with the Tripper TFT dash, if you want the dash features. Everything else works on any motorcycle.
+- A **Google Maps Platform API key** of your own (free for normal use, see [below](#will-google-charge-me)).
+- A computer with **Sideloadly** and an **Apple ID** to install the app. Moto Deck isn't on the App Store.
 
 ---
 
-## Install it (no Mac needed)
+## Install
 
-The app is built by GitHub Actions and installed with **Sideloadly** using a free Apple ID.
+### Option A: GitHub build + Sideloadly (no Mac needed)
 
-1. Fork or upload this repository to your GitHub account. A public repository gets Mac build minutes for free.
-2. Open the **Actions** tab. Every push to `main` starts the **Build unsigned IPA** workflow. You can also run it by hand with **Run workflow**. It takes about 5–10 minutes.
-3. When the run is green, open it and download **RideDeck-ipa-1.0.N**. N is the build number, and a higher number means a newer build. Unzip it to get **RideDeck-1.0.N.ipa**.
-4. In **Sideloadly**, drop in the .ipa, enter your Apple ID and press **Start**. Keep **automatic refresh** ticked, because a free Apple ID signs apps for 7 days only.
-5. On the iPhone: **Settings → General → VPN & Device Management** → trust your Apple ID. Also turn on **Settings → Privacy & Security → Developer Mode**.
+1. **Fork** this repository to your own GitHub account. Public repositories get the Mac build minutes for free.
+2. Open the **Actions** tab of your fork and enable workflows if asked. Every push to `main` runs **Build unsigned IPA**; you can also start it with **Run workflow**. It takes about 5–10 minutes.
+3. When the run is green, open it and download the **RideDeck-ipa-1.0.N** artifact. A higher N is a newer build. Unzip it to get **RideDeck-1.0.N.ipa**.
+4. In **Sideloadly**, drop in the .ipa, enter your Apple ID and press **Start**.
+   - Keep **automatic refresh** turned on: apps signed with a free Apple ID stop opening after 7 days unless refreshed.
+   - The app contains three parts (app, lock-screen widget, share extension). A free Apple ID allows a limited number of app IDs per week, so avoid installing many different apps in the same week.
+5. On the iPhone:
+   - **Settings → General → VPN & Device Management** → trust your Apple ID.
+   - **Settings → Privacy & Security → Developer Mode** → on, then restart when asked.
 
-If a build fails (red run), download the **build-errors** artifact. `errors.txt` lists the compile errors.
+If a build fails, download the **build-errors** artifact from the run; `errors.txt` lists the errors.
 
-**Versions:** every build gets its own version, `1.0` plus GitHub's run number (e.g. `1.0.24`). The installed version is shown in **More → Settings → App version**. For a bigger release, change `APP_VERSION` at the top of `.github/workflows/build-ipa.yml` (e.g. to `"1.1"`).
+### Option B: Xcode on a Mac
 
-### Or build in Xcode on a Mac
 1. Open **RideDeck.xcodeproj** in Xcode 16 or newer.
-2. In **Build Settings**, change `BASE_BUNDLE_ID` from `com.yourname.ridedeck` to something of your own.
-3. Pick your **Team** under **Signing & Capabilities** for both the **RideDeck** and **RideDeckWidgetsExtension** targets.
+2. In **Build Settings**, change `BASE_BUNDLE_ID` from `com.yourname.ridedeck` to your own ID.
+3. Under **Signing & Capabilities**, choose your **Team** for all three targets: **RideDeck**, **RideDeckWidgetsExtension** and **RideDeckShareExtension**.
 4. Connect the iPhone and press **Run**.
 
-If the project won't open, run `xcodegen` in this folder to recreate it from `project.yml`.
+If the project won't open, run `xcodegen` in the project folder to recreate it from `project.yml`.
+
+**The installed version** is shown in **More → Settings → App version** (for example `1.0.24`, where 24 is the GitHub build number).
 
 ---
 
-## Google Maps API key
+## Set up your Google Maps API key
 
-The app needs **your own** Google Maps Platform key. It is stored in the iPhone Keychain and is never put in the code.
+Moto Deck uses **your own** Google key, so you stay in control of it and of any costs. The key is stored in the iPhone Keychain.
 
-1. Go to <https://console.cloud.google.com> and create a project. A billing account is required, but the free trial works.
-2. Go to **APIs & Services → Library** and enable these five APIs:
+1. Go to <https://console.cloud.google.com> and create a project. Google asks for a billing account; the free trial works.
+2. In **APIs & Services → Library**, enable these five APIs:
 
    | API | Used for |
    |---|---|
-   | **Maps SDK for iOS** | the map in the app |
+   | **Maps SDK for iOS** | the maps in the app |
    | **Routes API** | routes and rerouting |
    | **Map Tiles API** | the map on the dash |
-   | **Places API (New)** | the search box |
+   | **Places API (New)** | place search |
    | **Geocoding API** | names for dropped pins |
 
-3. Go to **APIs & Services → Credentials → Create credentials → API key**.
-4. Edit the key, then under **API restrictions** choose **Restrict key** and tick the five APIs above.
-   - Optional: also set **Application restrictions → iOS apps** with the **App bundle ID** shown in Moto Deck's Settings. Sideloadly may change the ID from the project's `com.yourname.ridedeck`, so copy it from the app.
-5. In Moto Deck, go to **More → Settings**, paste the key and tap **Save and test key**.
-   - The test shows ✓ or ✗ for Routes, Places, Geocoding and Map Tiles.
-   - Maps SDK for iOS can't be tested this way. If the map in the Ride tab shows roads and labels, it works.
+3. In **APIs & Services → Credentials**, choose **Create credentials → API key**.
+4. Edit the key. Under **API restrictions**, choose **Restrict key** and tick the five APIs above.
+   - Optional: under **Application restrictions → iOS apps**, add the **App bundle ID** shown in Moto Deck's Settings. Sideloadly may change the ID, so copy it from the app.
+5. In Moto Deck, open **More → Settings**, paste the key and tap **Save and test key**.
+   - You'll see ✓ or ✗ for Routes, Places, Geocoding and Map Tiles.
+   - Maps SDK for iOS can't be tested this way: if the map in the Ride tab shows roads and labels, it works.
 
-After changing a key that was already saved, close the app fully and reopen it.
+After replacing a saved key, close the app fully and open it again.
 
 ---
 
 ## Will Google charge me?
 
-For one rider, normally **no**:
+For one rider, normally **no**. Enabling the APIs costs nothing; Google charges per request, and each API has a free amount every month:
 
-- **Enabled APIs cost nothing by themselves.** You pay only per request, and every API has a free monthly amount that resets on the 1st of each month:
+| API | Free each month* | Typical use for one rider |
+|---|---|---|
+| Maps SDK for iOS (maps in the app) | unlimited | – |
+| Routes API | 10,000 requests | tens to a few hundred |
+| Map Tiles API (2D) | 100,000 tiles | about 400 per 50 km route, cached for 14 days |
+| Geocoding API | 10,000 requests | a few per ride |
+| Places API (New) text search | 5,000 requests | a few per ride |
 
-  | API | Free each month | Typical use for one rider |
-  |---|---|---|
-  | Maps SDK for iOS (phone map) | unlimited, free | – |
-  | Routes API | 10,000 requests | tens to a few hundred |
-  | Map Tiles API (2D) | 100,000 tiles | about 400 tiles per 50 km route, cached for 14 days |
-  | Geocoding API | 10,000 | a few per ride |
-  | Places API (New) text search | 5,000 | a few per ride |
+\* From Google's March 2025 price list. Free amounts and prices are set by Google and can change; see [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/overview).
 
-- **Free trial:** while you're on the free trial and haven't clicked **Upgrade**, Google can't charge you.
-- **Extra protection:**
-  - Restrict the key to the five APIs, so a copied key can't be used for anything else.
-  - Set a **$1 budget alert** in Billing → Budgets & alerts to get an email if anything ever starts to cost money.
-  - On a paid account you can also set daily limits under **Google Maps Platform → Quotas**, where Google allows it.
+- **Check your usage:** **More → Settings → Google usage this month** shows what this phone has used against the free amounts. It's an estimate from this phone only; Google Cloud Console has the real figures.
+- **Free trial:** while you're on the free trial and haven't upgraded, Google can't charge you.
+- **Extra protection:** restrict the key to the five APIs, and set a **$1 budget alert** in **Billing → Budgets & alerts** so you get an email if anything ever starts to cost money.
 
-Free amounts and prices are set by Google and can change. See [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/overview).
+You are responsible for your Google account, your key and any charges.
 
 ---
 
 ## Connect to the Himalayan dash
 
-1. On the bike, go to **Settings → Appearance → Screen Type → Digital**, then turn on the dash Wi-Fi. Note its name, e.g. `RE_1234_250101`.
-2. In Moto Deck, open **More → Himalayan dash** and type that **exact** Wi-Fi name. The name is part of the pairing handshake.
-3. Tap **Run protocol self-test**. Every line should say PASS.
-4. In iPhone **Settings → Wi-Fi**, join the dash network. The password is `12345678`.
-   - iOS will say "No Internet Connection". That's expected, and mobile data still works for Google.
+1. On the bike, go to **Settings → Appearance → Screen Type → Digital**, then turn on the dash Wi-Fi. Note its exact name, for example `RE_1234_250101`.
+2. In Moto Deck, open **More → Himalayan dash** and type that **exact** Wi-Fi name. It's part of the pairing handshake.
+3. Optional: tap **Run protocol self-test**. Every line should say PASS.
+4. In iPhone **Settings → Wi-Fi**, join the dash network (password `12345678`). iOS will say "No Internet Connection"; that's expected, and mobile data still works for Google.
 5. Back in Moto Deck, tap **Connect**.
-   - The first time, iOS asks for **Local Network** access. Allow it, tap **Disconnect**, then **Connect** again.
-   - The status should go Connecting → Pairing → Connected, and the dash should show the Moto Deck picture.
-6. If the picture sits partly outside the round screen, turn on **Show alignment grid** and adjust **Safe-area margin** until the green box fits.
+   - The first time, iOS asks for **Local Network** access. Allow it, then tap **Disconnect** and **Connect** again.
+   - The status goes Connecting → Pairing → Connected, and the dash shows the Moto Deck picture.
+6. If anything sits outside the round screen, turn on **Show alignment grid** and adjust **Safe-area margin**.
 
-**Dash settings you might need:**
+**Dash settings:**
 
 | Setting | When to change it |
 |---|---|
-| **Video encoder** | **Software** is the default and keeps working with the phone locked. Hardware uses less battery, but iOS stops it when the phone is locked. |
-| **Frame rate** / **Video quality** | Lower them if the picture stutters. |
-| **Connection** | Automatic tries broadcast first, then direct. Pick one by hand if pairing hangs. |
-| **Answer extra dash commands** | Some dash firmware versions need this. |
-| **Google map on the dash** | Turn it off to use a plain route sketch without downloading map tiles. |
+| **Map look** | Auto follows sunrise and sunset; or choose Dark or Light. |
+| **Video encoder** | **Software** (default) keeps working with the phone locked. Hardware uses less battery, but iOS stops it when the phone is locked. |
+| **Frame rate / Video quality** | Lower them if the picture stutters. |
+| **Connection** | Automatic uses a direct connection. Try Broadcast only if pairing never starts. |
+| **Google map on the dash** | Turn off to use a plain route sketch without downloading map tiles. |
 
 ---
 
-## Updating the app without losing data
+## Using the app
 
-- **Install the new .ipa over the old one with Sideloadly.** Check the version number to be sure it's the newer build. Don't delete the app first: deleting it deletes its data.
-- **Keep the same bundle ID** in Sideloadly. A different ID installs a second, empty copy of the app.
-- **Updates keep your data.** When a new version adds suggested maintenance items, it only adds the ones you don't have. It never removes or renames your items, and items you've edited are left alone.
+The app has five tabs: **Home, Ride, Garage, Trips, More**.
+
+### First launch
+1. Read and accept the disclaimer.
+2. Allow **Location**. Choose **Always** so rides and the dash keep working with the phone locked.
+3. Allow **Notifications** for maintenance and document reminders.
+4. Add your Google key in **More → Settings** (see [above](#set-up-your-google-maps-api-key)).
+5. In **Garage**, tap your bike and enter the current **odometer** reading.
+
+### Navigate somewhere
+1. Open the **Ride** tab.
+2. Set the destination: tap the map, tap a place, use **Search**, tap a saved place, or share a place from the Google Maps app.
+3. Check the distance and time, and leave **Show on Himalayan dash** on if you're connected to the bike.
+4. Tap **Start navigation**, then lock the phone and put it away.
+5. When you arrive, tap **End ride** to save it to the ride history.
+
+Start navigation while you still have mobile data, so the map along the route can be downloaded.
+
+### Saved places
+- Tap ☆ next to a destination to save it.
+- Manage them in **More → Saved places**: open, rename, reorder or delete.
+
+### Garage, documents and SOS
+- **Garage → All maintenance items:** tap an item to set its km and day intervals and when it was last done. Swipe right to mark it done today.
+- **Garage → Fuel log / Other expenses:** tick **Filled to the top** on full fills for accurate km/L.
+- **More → Document wallet:** scan or add documents and set expiry dates for reminders.
+- **More → Emergency SOS:** add your emergency contacts once. In an emergency, hold the SOS button.
+
+---
+
+## Updating without losing data
+
+- **Install the new .ipa over the old one** with Sideloadly. Don't delete the app first: deleting it deletes all its data.
+- **Keep the same bundle ID** in Sideloadly. A different ID installs a second, empty copy.
+- Updates keep your rides, garage and documents. New suggested maintenance items are only added if you don't have them; your own edits are never changed.
 
 ---
 
@@ -228,32 +243,75 @@ Free amounts and prices are set by Google and can change. See [Google Maps Platf
 
 | Problem | Fix |
 |---|---|
-| The map is grey with no roads, but routes work | Enable **Maps SDK for iOS**. If the key has API restrictions, tick it there as well. Then close the app fully and reopen it. |
-| Dropped pins show coordinates instead of a name | Enable the **Geocoding API** for the key. |
-| Search finds nothing or shows an error | Enable **Places API (New)** for the key. |
-| The dash map is blank but the route line shows | Enable the **Map Tiles API**. Start navigation while you have mobile data. |
-| "car route" is shown | Normal in Nepal: Google offers no two-wheeler routing there, so car routing is used. |
-| Every Google feature stopped after adding an iOS app restriction | The bundle ID doesn't match. Copy the **App bundle ID** from More → Settings into the key's restriction, or set Application restrictions to None. |
-| The dash doesn't show the picture | Check that the SSID is exact and that Local Network access is allowed. Then send the **Dash → Connection log** (share button) together with what the dash showed. |
-| Directions are spoken and you don't want them | Turn off More → Settings → **Spoken directions**. |
+| The map is grey with no roads, but routes work | Enable **Maps SDK for iOS** for the key (and tick it in the key's API restrictions). Close and reopen the app. |
+| Dropped pins show coordinates instead of a name | Enable the **Geocoding API**. |
+| Search finds nothing | Enable **Places API (New)**. |
+| The dash map is blank but the route line shows | Enable the **Map Tiles API**, and start navigation while you have mobile data. |
+| "car route" is shown | Google has no two-wheeler routing in some countries (including Nepal), so car routing is used. |
+| Everything Google stopped after adding an iOS app restriction | The bundle ID doesn't match. Copy the **App bundle ID** from More → Settings into the restriction. |
+| Moto Deck isn't in the Google Maps share sheet | Tap **More** at the end of the share sheet's app row and turn on Moto Deck. Or copy the link and use **Paste Google Maps link** in the planner. |
+| The dash shows no picture | Check that the Wi-Fi name is exact and Local Network access is allowed. Then share **Dash → Connection log** when reporting the problem. |
 | The app stopped opening after 7 days | The free Apple ID signing expired. Refresh it in Sideloadly; your data is kept. |
 
 ---
 
-## Status
+## Project status
 
-- **Working on the iPhone:**
-  - App install and launch.
-  - Google map planner with search and dropped-pin names.
-  - Routing, ride recording, garage, wallet and SOS.
-- **Not yet tested on the bike:**
-  - The dash connection.
-  - Whether the dash accepts the software-encoded video.
-  - Whether the dash keeps working with the phone locked.
-- **Next:**
-  - First bike test, and fixes based on the connection log.
-  - Tune the dash layout for the round screen.
-  - Map more turn-arrow types. This needs captures from the official app.
+**Tested on a Himalayan 450:** pairing with the dash, video streaming, the Google map, photos and trip stats on the dash, and correct dash clock.
+
+**Known limits:**
+- Only one dash turn icon code is known so far; on the bike it shows a destination-pin icon instead of left/right arrows. Mapping more icons is in progress.
+- Behaviour may change with new dash firmware.
+- Long rides with the phone locked, and auto-reconnect, need more testing.
+
+Feedback and connection logs from other riders are very welcome: [open an issue](https://github.com/devendrapali/ride-deck/issues).
+
+---
+
+## Privacy
+
+- **The developer collects nothing.** No account, no server, no analytics, no ads, no tracking.
+- Your rides, garage, documents, saved places and settings are stored **only on your iPhone** (and in your iPhone backups, if you use them). Deleting the app deletes them.
+- Data leaves the phone only when a feature needs it:
+  - map, search and route requests (including place names and coordinates) go **directly to Google**, using your key, under [Google's Privacy Policy](https://policies.google.com/privacy);
+  - SOS messages go to the contacts you choose;
+  - files you export go where you share them.
+- The dash connection uses the motorcycle's own Wi-Fi and stays between the phone and the dash.
+- Location (including in the background) is used only to record rides, navigate and drive the dash.
+
+---
+
+## Disclaimer
+
+The same terms are shown in the app (**More → Disclaimer & privacy**) and must be accepted on first launch.
+
+**Not affiliated.** Moto Deck is an independent, unofficial app. It is not made, endorsed, sponsored, approved or supported by Royal Enfield (Eicher Motors Ltd.), Google LLC or Apple Inc. Royal Enfield, Himalayan and Tripper are trademarks of Eicher Motors Ltd.; Google, Google Maps and Google Maps Platform are trademarks of Google LLC; Apple and iPhone are trademarks of Apple Inc. They are used only to describe what the app works with.
+
+**No warranty, use at your own risk.** Moto Deck is free and provided "as is" and "as available", without warranty of any kind, express or implied, including fitness for a particular purpose, accuracy or reliability. To the fullest extent allowed by law, the developer is not responsible or liable for any loss, damage, injury, cost or claim arising from using or not being able to use the app, including accidents, injury or death, traffic offences or fines, getting lost, damage to your motorcycle, its dash or your phone, voided warranties, lost data and Google charges.
+
+**Riding safety.** Never handle the phone while riding. Always follow traffic laws, road signs and road conditions over the app. Routes come from Google and may be wrong, out of date, closed or unsuitable for motorcycles. Speed and distance come from GPS and may differ from the motorcycle's own readings.
+
+**Dash connection.** The dash connection is unofficial and experimental, based on a protocol worked out by the open-source better-dash project, not on information from Royal Enfield. It may stop working after a software update, may show wrong information, and could change settings on the motorcycle. Using it may affect your manufacturer's warranty. Treat the dash display as a convenience, never as safety information.
+
+**Emergency SOS.** SOS depends on mobile signal, battery, location accuracy and your phone's messaging and calling apps, and may fail or be delayed. Moto Deck is not an emergency service and does not replace calling emergency services yourself.
+
+**Maintenance and documents.** Maintenance intervals and reminders are suggestions only; follow your owner's manual and workshop. Documents stored in the app are personal copies, not official documents; carry the originals the law requires.
+
+**Google Maps Platform.** You use your own API key and Google Cloud account and are responsible for that account, any charges and following the [Google Maps Platform Terms of Service](https://cloud.google.com/maps-platform/terms). The in-app usage screen is only an estimate.
+
+**Installing outside the App Store.** Moto Deck is installed by sideloading. You are responsible for the build you install and for following Apple's terms for your Apple ID.
+
+By installing or using Moto Deck you accept these terms. If you don't agree, don't use the app.
+
+*Last updated: 21 December 2026.*
+
+---
+
+## Licence and credits
+
+- **Moto Deck source code:** © 2026 Devendra Pali, released under the [MIT License](LICENSE). You may use, change and share it, as long as you keep the copyright notice. It comes with no warranty.
+- **Dash protocol:** a Swift port of [better-dash](https://github.com/OpenMotoDash/better-dash) by Norbert Feron and contributors, licensed under the Apache License 2.0. Its licence and notice are in [`ThirdParty/`](ThirdParty/).
+- **Maps:** [Google Maps SDK for iOS](https://github.com/googlemaps/ios-maps-sdk) and Google Maps Platform APIs. Map data and imagery © Google and its data providers; Google's logo and attribution are shown wherever Google maps appear.
 
 ---
 
@@ -264,25 +322,31 @@ RideDeck/App          app entry, AppModel coordinator (rides + navigation + dash
 RideDeck/Dash         Tripper protocol (K1G), Wi-Fi link, RSA pairing, H.264/RTP video,
                       CPU encoder (SoftH264Core), dash renderer
 RideDeck/Navigation   Google Routes / Places / Geocoding / Map Tiles clients, turn-by-turn engine,
-                      voice, Google Maps links
-RideDeck/Services     settings, location, ride recorder, notifications, Google key check
+                      voice, Google Maps links and share-link parsing
+RideDeck/Services     settings, location, ride recorder, notifications, Google key check, API usage
 RideDeck/Models       SwiftData models; maintenance suggestions live in MaintenanceItem.suggestions
 RideDeck/Views        all screens (RoutePlannerView = Ride tab, GoogleMapView wraps GMSMapView)
 RideDeckWidgets       Live Activity (lock screen + Dynamic Island)
-Shared                code used by both targets
+RideDeckShare         share extension ("Moto Deck" in the share sheet)
+Shared                code used by more than one target
 Config                Info.plist additions
 project.yml           XcodeGen fallback for the Xcode project
 ```
 
-- **Platform:** iOS 17, SwiftUI, SwiftData, Swift 5 language mode.
+- **Platform:** iOS 17, SwiftUI, SwiftData, Swift 5 language mode. The project name, targets and bundle ID are still "RideDeck"; the app is shown as "Moto Deck".
 - **Dependency:** one Swift package, the [Google Maps SDK for iOS](https://github.com/googlemaps/ios-maps-sdk) (11.x).
-- **CI:** builds the shared `RideDeck` scheme in Release with the latest Xcode on `macos-15` (`.github/workflows/build-ipa.yml`).
-- **Detailed notes:** see `CLAUDE.md` for the dash protocol, design decisions and history.
+- **CI:** `.github/workflows/build-ipa.yml` builds the shared `RideDeck` scheme in Release on `macos-15` with the latest Xcode and uploads an unsigned IPA. The version is `APP_VERSION` plus the run number.
+- **Design notes:** `CLAUDE.md` describes the dash protocol, design decisions and history in detail.
+- **Contributing:** issues and pull requests are welcome. For dash problems, attach the connection log (**Dash → Saved logs**) and a photo or video of the dash.
 
 ---
 
-## Licences and safety
+## Developer and support
 
-The dash protocol code is a Swift port of [better-dash](https://github.com/OpenMotoDash/better-dash) (Apache 2.0); see `ThirdParty/`. Map data and the Google logo belong to Google and are used through the owner's API key under Google's terms.
+**Devendra Pali**
+- Website: <https://devendrapali.com.np/>
+- GitHub: <https://github.com/devendrapali/>
+- Project: <https://github.com/devendrapali/ride-deck/>
+- Bugs and ideas: <https://github.com/devendrapali/ride-deck/issues>
 
-Moto Deck isn't affiliated with Royal Enfield or Google. Treat the dash display as a convenience only. Don't rely on it for anything safety-critical, and don't handle the phone while riding.
+Moto Deck is a personal hobby project, maintained in spare time. Support is best effort and there's no guarantee of fixes or updates.
