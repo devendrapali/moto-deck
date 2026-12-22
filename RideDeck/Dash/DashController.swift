@@ -182,6 +182,7 @@ final class DashController: ObservableObject {
         case .failed:
             stopVideo()
             link = nil
+            if msg == DashLink.noAnswer { startWaiting() }
         case .idle:
             stopVideo()
         case .lost:
@@ -195,6 +196,18 @@ final class DashController: ObservableObject {
         default:
             break
         }
+    }
+
+    /// The first try got no answer: keep trying quietly (every 5 s for 20
+    /// min) so the dash connects by itself once the bike is on – e.g.
+    /// navigation started indoors before walking to the bike.
+    private func startWaiting() {
+        reconnecting = true
+        reconnectAttempts = 0
+        reconnectUntil = Date().addingTimeInterval(20 * 60)
+        state = .waiting
+        message = "No answer yet. Switch the bike on and make sure the phone is on the dash Wi-Fi (\(AppSettings.dashSSID)) – Moto Deck keeps trying for 20 minutes."
+        scheduleReconnect()
     }
 
     private func scheduleReconnect() {

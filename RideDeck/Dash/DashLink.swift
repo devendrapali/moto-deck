@@ -9,6 +9,7 @@ final class DashLink {
         case authenticating = "Pairing…"
         case connected = "Connected"
         case lost = "Dash not responding"
+        case waiting = "Waiting for the dash…"
         case failed = "Failed"
     }
 
@@ -24,6 +25,9 @@ final class DashLink {
         /// reconnects, so a switched-off bike doesn't count as "connected").
         var requireReply = false
     }
+
+    /// Failure message when the dash never sent a single packet.
+    static let noAnswer = "No answer from the dash"
 
     var onStateChange: ((State, String?) -> Void)?
     var onButton: ((DashButton) -> Void)?
@@ -170,9 +174,15 @@ final class DashLink {
         guard running else { return }
         if gotAuth {
             log.add("Authentication OK")
-        } else if config.requireReply && !didReceive {
+        } else if !didReceive {
+            // Nothing at all from the dash (bike off, phone on another
+            // network): don't pretend to be connected (seen in the office,
+            // 2026-12-22). DashController keeps retrying quietly.
+            if !config.requireReply {
+                log.add("No answer from the dash in 8 s – is the bike on and the phone on its Wi-Fi? Retrying every 5 s.")
+            }
             stopTimersAndSocket()
-            fail("No answer from the dash")
+            fail(Self.noAnswer)
             return
         } else {
             log.add("Auth timeout – check the SSID in Dash settings matches the dash Wi-Fi exactly, or restart the bike. Continuing anyway.")
