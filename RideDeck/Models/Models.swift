@@ -302,6 +302,9 @@ final class Trip {
     /// Optional, so older installs migrate without changes.
     @Attribute(.externalStorage) var offlineRoute: Data?
     var offlineSavedAt: Date?
+    /// Friendly names for `stops` (which may be exact "lat, lng" positions,
+    /// e.g. a trip saved from the planner). Optional for older installs.
+    var stopNames: [String]?
 
     init(name: String = "New trip", plannedDate: Date = Date(), stops: [String] = [], notes: String = "") {
         self.name = name
@@ -311,7 +314,16 @@ final class Trip {
         self.createdAt = Date()
         self.offlineRoute = nil
         self.offlineSavedAt = nil
+        self.stopNames = nil
     }
+
+    /// What to show for stop `i`: its saved name, else what Google gets.
+    func stopName(_ i: Int) -> String {
+        if let names = stopNames, i < names.count, !names[i].isEmpty { return names[i] }
+        return i < stops.count ? stops[i] : ""
+    }
+
+    var stopNameList: [String] { stops.indices.map { stopName($0) } }
 }
 
 // MARK: - Document wallet

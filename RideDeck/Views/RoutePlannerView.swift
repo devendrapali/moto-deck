@@ -40,6 +40,9 @@ struct RoutePlannerView: View {
     @State private var savingStop: MapStop?
     @State private var saveName = ""
     @State private var showSavedPlaces = false
+    @State private var savingTrip = false
+    @State private var tripName = ""
+    @State private var tripSaved = false
     @FocusState private var searchFocused: Bool
 
     /// Explicit so it stays internal (@Query adds a private stored property).
@@ -64,6 +67,13 @@ struct RoutePlannerView: View {
             takeSharedPlace()
         }
         .onChange(of: model.pendingPlace) { _, _ in takeSharedPlace() }
+        .alert("Save as trip", isPresented: $savingTrip) {
+            TextField("Trip name", text: $tripName)
+            Button("Save") { saveTrip() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Keeps the stops and this route in Trips, with its map. Ride it later, or save it for offline there.")
+        }
         .alert("Save place", isPresented: Binding(get: { savingStop != nil }, set: { if !$0 { savingStop = nil } })) {
             TextField("Name, e.g. Home or Office", text: $saveName)
             Button("Save") { saveStop() }
@@ -233,6 +243,18 @@ struct RoutePlannerView: View {
             }
 
             routeSummary
+
+            if preview != nil && !routing {
+                Button {
+                    tripName = defaultTripName
+                    savingTrip = true
+                } label: {
+                    Label(tripSaved ? "Saved to Trips" : "Save as trip",
+                          systemImage: tripSaved ? "checkmark.circle" : "bookmark")
+                        .font(.footnote.weight(.semibold))
+                }
+                .disabled(tripSaved)
+            }
 
             if mode == .startRide && hasDash {
                 Toggle(isOn: $useDash) {
@@ -417,11 +439,33 @@ struct RoutePlannerView: View {
     }
 
     private func load(_ trip: Trip) {
-        stops = trip.stops
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .map { MapStop(name: $0, query: $0, coordinate: nil) }
+        stops = trip.stops.indices.compactMap { i -> MapStop? in
+            let query = trip.stops[i].trimmingCharacters(in: .whitespaces)
+            guard !query.isEmpty else { return nil }
+            return MapStop(name: trip.stopName(i), query: query, coordinate: GoogleMapsShare.latLng(query))
+        }
         schedulePreview()
+    }
+
+    private var defaultTripName: String {
+        let names = stops.map(\.name).filter { !$0.isEmpty }
+        guard let last = names.last else { return "New trip" }
+        if names.count == 1 { return "To \(last)" }
+        return "\(names[0]) → \(last)"
+    }
+
+    /// Saves the stops and the route on screen as a trip – no extra Google request.
+    private func saveTrip() {
+        guard let preview else { return }
+        let name = tripName.trimmingCharacters(in: .whitespaces)
+        let trip = Trip(name: name.isEmpty ? defaultTripName : name, stops: stops.map(\.query))
+        trip.stopNames = stops.map(\.name)
+        var route = preview
+        route.names = stops.map(\.name)
+        trip.offlineRoute = SavedRoute(route).data
+        trip.offlineSavedAt = Date()
+        context.insert(trip)
+        tripSaved = true
     }
 
     private func lookUpName(_ id: UUID, _ c: CLLocationCoordinate2D) {
@@ -518,6 +562,7 @@ struct RoutePlannerView: View {
         previewTask?.cancel()
         preview = nil
         previewError = nil
+        tripSaved = false
         routing = false
         guard !stops.isEmpty else { return }
         let queries = stops.map(\.query)

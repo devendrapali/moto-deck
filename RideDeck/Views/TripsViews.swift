@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import UIKit
+import CoreLocation
 
 struct TripsView: View {
     @Environment(\.modelContext) private var context
@@ -16,7 +17,7 @@ struct TripsView: View {
                             Text(trip.name).font(.headline)
                             Text("\(trip.plannedDate.formatted(date: .abbreviated, time: .omitted)) · \(trip.stops.count) stops")
                                 .font(.caption).foregroundStyle(.secondary)
-                            if let last = trip.stops.last {
+                            if let last = trip.stopNameList.last {
                                 Text("→ \(last)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
@@ -43,7 +44,9 @@ struct TripDetailView: View {
     @EnvironmentObject private var model: AppModel
     @Bindable var trip: Trip
     @AppStorage(SettingsKey.hasDash) private var hasDash = true
+    @AppStorage("plannerMapStyle") private var styleRaw = PlannerMapStyle.standard.rawValue
     @State private var editing = false
+    @State private var showFullMap = false
 
     // Offline
     @State private var working = false
@@ -66,6 +69,7 @@ struct TripDetailView: View {
 
     var body: some View {
         List {
+            mapSection
             routeSection
             if !trip.notes.isEmpty {
                 Section("Notes") { Text(trip.notes) }
@@ -99,13 +103,112 @@ struct TripDetailView: View {
         }
     }
 
+    // MARK: Map
+
+    /// The trip's route on a Google map (Maps SDK – no charge) with its
+    /// stops, once a route is saved with the trip (from the planner, or with
+    /// "Show the route on a map" – one Google Routes request).
+    @ViewBuilder
+    private var mapSection: some View {
+        if let route = usableSaved, route.lats.count > 1, MapsSDK.configureIfPossible() {
+            Section {
+                ZStack(alignment: .topTrailing) {
+                    tripMap(route)
+                        .frame(height: 260)
+                    Button {
+                        showFullMap = true
+                    } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(9)
+                            .background(.regularMaterial, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(10)
+                }
+                .listRowInsets(EdgeInsets())
+                HStack(spacing: 16) {
+                    Label(Fmt.km(route.distanceMeters / 1000, digits: 0), systemImage: "road.lanes")
+                    Label(Fmt.duration(route.durationSeconds), systemImage: "clock")
+                    Spacer()
+                }
+                .font(.subheadline.weight(.semibold))
+            }
+            .fullScreenCover(isPresented: $showFullMap) {
+                NavigationStack {
+                    tripMap(route)
+                        .ignoresSafeArea(edges: .bottom)
+                        .navigationTitle(trip.name)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("Done") { showFullMap = false } }
+                        }
+                }
+            }
+        } else if !cleanStops.isEmpty {
+            Section {
+                Button {
+                    Task { await planRouteForMap() }
+                } label: {
+                    HStack {
+                        Label("Show the route on a map", systemImage: "map")
+                        if working { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(working)
+            } footer: {
+                Text("Plans the route from where you are now (one Google Routes request) and keeps it with the trip.")
+            }
+        }
+    }
+
+    private func tripMap(_ route: SavedRoute) -> some View {
+        RideTrackMapView(track: route.points, style: PlannerMapStyle(rawValue: styleRaw) ?? .standard,
+                         stops: viaPins(route), startTitle: "Route start",
+                         endTitle: trip.stopNameList.last ?? "Destination")
+            .id(trip.offlineSavedAt)        // redraw after the route is saved again
+    }
+
+    /// Stops before the destination: their exact position if saved as
+    /// "lat, lng", otherwise where that leg of the route ends.
+    private func viaPins(_ route: SavedRoute) -> [(CLLocationCoordinate2D, String)] {
+        guard trip.stops.count > 1 else { return [] }
+        var pins: [(CLLocationCoordinate2D, String)] = []
+        for i in 0..<(trip.stops.count - 1) {
+            var position = GoogleMapsShare.latLng(trip.stops[i])
+            if position == nil, i < route.legEndDistances.count {
+                let end: Double = route.legEndDistances[i]
+                if let k = route.cumulative.firstIndex(where: { $0 >= end }), k < route.lats.count {
+                    position = CLLocationCoordinate2D(latitude: route.lats[k], longitude: route.lngs[k])
+                }
+            }
+            if let position { pins.append((position, "\(i + 1). \(trip.stopName(i))")) }
+        }
+        return pins
+    }
+
+    @MainActor
+    private func planRouteForMap() async {
+        working = true
+        offlineMessage = nil
+        defer { working = false }
+        do {
+            let origin = try await OfflineTrip.currentLocation()
+            let route = try await OfflineTrip.planRoute(from: origin, stops: cleanStops)
+            trip.offlineRoute = route.data
+            trip.offlineSavedAt = Date()
+        } catch {
+            offlineMessage = error.localizedDescription
+        }
+    }
+
     private var routeSection: some View {
         Section("Route") {
-            ForEach(Array(trip.stops.enumerated()), id: \.offset) { index, stop in
+            ForEach(Array(trip.stops.enumerated()), id: \.offset) { index, _ in
                 HStack {
                     Image(systemName: index == trip.stops.count - 1 ? "mappin.circle.fill" : "\(index + 1).circle")
                         .foregroundStyle(index == trip.stops.count - 1 ? .red : .orange)
-                    Text(stop)
+                    Text(trip.stopName(index))
                 }
             }
             if trip.stops.isEmpty {
@@ -118,7 +221,7 @@ struct TripDetailView: View {
         Section {
             Button {
                 Task {
-                    await model.startRide(stops: trip.stops, offline: usableSaved?.planned,
+                    await model.startRide(stops: trip.stops, names: trip.stopNameList, offline: usableSaved?.planned,
                                           navigate: true, connectDash: hasDash)
                     model.selectedTab = 1
                 }
@@ -257,7 +360,14 @@ struct TripEditView: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var trip: Trip
     let isNew: Bool
-    @State private var stops: [String] = []
+    /// A stop as shown (its name) plus what Google gets, so a stop saved as
+    /// an exact position keeps it unless the rider retypes it.
+    private struct EditStop {
+        var text: String
+        let query: String
+        let name: String
+    }
+    @State private var stops: [EditStop] = []
     @State private var newStop = ""
 
     var body: some View {
@@ -269,8 +379,8 @@ struct TripEditView: View {
             Section {
                 ForEach(stops.indices, id: \.self) { i in
                     TextField("Stop", text: Binding(
-                        get: { i < stops.count ? stops[i] : "" },
-                        set: { if i < stops.count { stops[i] = $0 } }))
+                        get: { i < stops.count ? stops[i].text : "" },
+                        set: { if i < stops.count { stops[i].text = $0 } }))
                 }
                 .onDelete { stops.remove(atOffsets: $0) }
                 .onMove { stops.move(fromOffsets: $0, toOffset: $1) }
@@ -296,13 +406,20 @@ struct TripEditView: View {
         }
         .navigationTitle(isNew ? "New trip" : "Edit trip")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { stops = trip.stops }
+        .onAppear {
+            stops = trip.stops.indices.map { EditStop(text: trip.stopName($0), query: trip.stops[$0], name: trip.stopName($0)) }
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
                     addStop()
-                    trip.stops = stops.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                    let kept = stops.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+                    trip.stops = kept.map { stop in
+                        let text = stop.text.trimmingCharacters(in: .whitespaces)
+                        return text == stop.name ? stop.query : text
+                    }
+                    trip.stopNames = kept.map { $0.text.trimmingCharacters(in: .whitespaces) }
                     if isNew { context.insert(trip) }
                     dismiss()
                 }
@@ -313,7 +430,7 @@ struct TripEditView: View {
     private func addStop() {
         let s = newStop.trimmingCharacters(in: .whitespaces)
         guard !s.isEmpty else { return }
-        stops.append(s)
+        stops.append(EditStop(text: s, query: s, name: s))
         newStop = ""
     }
 }

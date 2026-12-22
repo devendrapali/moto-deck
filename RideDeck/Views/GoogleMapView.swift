@@ -255,6 +255,10 @@ struct GoogleMapView: UIViewRepresentable {
 struct RideTrackMapView: UIViewRepresentable {
     var track: [CLLocationCoordinate2D]
     var style: PlannerMapStyle = .standard
+    /// Stops on the way (orange pins), e.g. a saved trip's stops.
+    var stops: [(CLLocationCoordinate2D, String)] = []
+    var startTitle = "Start"
+    var endTitle = "Finish"
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -273,7 +277,13 @@ struct RideTrackMapView: UIViewRepresentable {
         case .hybrid: map.mapType = .hybrid
         case .standard: break
         }
-        context.coordinator.draw(track, on: map)
+        context.coordinator.draw(track, on: map, startTitle: startTitle, endTitle: endTitle)
+        for (position, title) in stops {
+            let pin = GMSMarker(position: position)
+            pin.icon = GMSMarker.markerImage(with: .systemOrange)
+            pin.title = title
+            pin.map = map
+        }
         return map
     }
 
@@ -285,7 +295,7 @@ struct RideTrackMapView: UIViewRepresentable {
         private var bounds = GMSCoordinateBounds()
         private var fitted = false
 
-        func draw(_ track: [CLLocationCoordinate2D], on map: GMSMapView) {
+        func draw(_ track: [CLLocationCoordinate2D], on map: GMSMapView, startTitle: String, endTitle: String) {
             guard track.count > 1 else { return }
             let path = GMSMutablePath()
             for c in track {
@@ -302,11 +312,11 @@ struct RideTrackMapView: UIViewRepresentable {
             line.map = map
             let start = GMSMarker(position: track[0])
             start.icon = GMSMarker.markerImage(with: .systemGreen)
-            start.title = "Start"
+            start.title = startTitle
             start.map = map
             let end = GMSMarker(position: track[track.count - 1])
             end.icon = GMSMarker.markerImage(with: .systemRed)
-            end.title = "Finish"
+            end.title = endTitle
             end.map = map
             // The view has no size yet; fit once SwiftUI has laid it out.
             DispatchQueue.main.async { [weak self, weak map] in

@@ -135,13 +135,15 @@ struct ExpenseDTO: Codable {
 struct TripDTO: Codable {
     var name: String, plannedDate: Date, stops: [String], notes: String, createdAt: Date
     var offlineRoute: Data?, offlineSavedAt: Date?
+    var stopNames: [String]?
     init(_ m: Trip) {
         name = m.name; plannedDate = m.plannedDate; stops = m.stops; notes = m.notes; createdAt = m.createdAt
-        offlineRoute = m.offlineRoute; offlineSavedAt = m.offlineSavedAt
+        offlineRoute = m.offlineRoute; offlineSavedAt = m.offlineSavedAt; stopNames = m.stopNames
     }
     func make() -> Trip {
         let m = Trip(name: name, plannedDate: plannedDate, stops: stops, notes: notes)
         m.createdAt = createdAt; m.offlineRoute = offlineRoute; m.offlineSavedAt = offlineSavedAt
+        m.stopNames = stopNames
         return m
     }
 }
