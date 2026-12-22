@@ -68,7 +68,10 @@ enum AppSettings {
         let v = d.string(forKey: SettingsKey.dashPassword) ?? ""
         return v.isEmpty ? "12345678" : v
     }
-    static var dashJoinWiFi: Bool { d.object(forKey: SettingsKey.dashJoinWiFi) as? Bool ?? true }
+    /// Off: the join needs the Hotspot Configuration entitlement, which a free
+    /// Apple ID can't sign (code 8, 2026-12-22). The switch is hidden in Dash
+    /// settings until a paid-account build brings it back.
+    static var dashJoinWiFi: Bool { false }
     static var dashHostname: String {
         let v = d.string(forKey: SettingsKey.dashHostname) ?? ""
         return v.isEmpty ? "iPhone" : v
