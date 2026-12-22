@@ -390,37 +390,40 @@ final class DashRenderer {
         d.accent.setFill()
         marker.fill()
 
-        // 4. Next turn on top (centred, clear of the bezel), arrival time on
-        //    the right. Speed isn't repeated: the dash shows it right below.
+        // 4. Next turn on top (centred, clear of the bezel; compact so the
+        //    route ahead stays visible), arrival time bottom right just above
+        //    the dash's gold bar (owner's layout, 2026-12-22). Speed isn't
+        //    repeated: the dash shows it right below.
+        let etaWidth: CGFloat = 98, etaHeight: CGFloat = 46
+        let etaBottom: CGFloat = 292
+        let etaRight = vp.maxX(from: etaBottom - etaHeight, to: etaBottom) - 4
+        let eta = CGRect(x: etaRight - etaWidth, y: etaBottom - etaHeight, width: etaWidth, height: etaHeight)
         if let nav = d.nav {
-            let pillWidth: CGFloat = 250
+            let pillWidth: CGFloat = 212
             let top = vp.topY(forWidth: pillWidth)
-            let pill = CGRect(x: DashViewport.center.x - pillWidth / 2, y: top, width: pillWidth, height: 72)
+            let pill = CGRect(x: DashViewport.center.x - pillWidth / 2, y: top, width: pillWidth, height: 56)
             panel(pill, ctx: ctx)
-            let arrow = CGRect(x: pill.minX + 12, y: pill.minY + 10, width: 52, height: 52)
-            drawManeuver(nav.arrived ? .arrive : nav.maneuver, in: arrow.insetBy(dx: 4, dy: 4),
+            let arrow = CGRect(x: pill.minX + 8, y: pill.minY + 7, width: 42, height: 42)
+            drawManeuver(nav.arrived ? .arrive : nav.maneuver, in: arrow.insetBy(dx: 3, dy: 3),
                          color: nav.offRoute ? .systemRed : .white, ctx: ctx)
-            let textX = arrow.maxX + 10
-            let textWidth = pill.maxX - textX - 12
+            let textX = arrow.maxX + 8
+            let textWidth = pill.maxX - textX - 10
             text(nav.arrived ? "Arrived" : Fmt.distance(nav.distanceToTurn),
-                 at: CGPoint(x: textX, y: pill.minY + 6), size: 30, width: textWidth)
-            text(nav.offRoute ? "Rerouting…" : nav.instruction, at: CGPoint(x: textX, y: pill.minY + 44),
-                 size: 14, weight: .semibold, color: nav.offRoute ? .systemRed : UIColor(white: 0.85, alpha: 1),
+                 at: CGPoint(x: textX, y: pill.minY + 4), size: 24, width: textWidth)
+            text(nav.offRoute ? "Rerouting…" : nav.instruction, at: CGPoint(x: textX, y: pill.minY + 35),
+                 size: 12, weight: .semibold, color: nav.offRoute ? .systemRed : UIColor(white: 0.85, alpha: 1),
                  width: textWidth)
 
-            let etaTop: CGFloat = 128, etaHeight: CGFloat = 52, etaWidth: CGFloat = 104
-            let etaRight = vp.maxX(from: etaTop, to: etaTop + etaHeight) - 4
-            let eta = CGRect(x: etaRight - etaWidth, y: etaTop, width: etaWidth, height: etaHeight)
             panel(eta, ctx: ctx)
-            text("ARRIVE", at: CGPoint(x: eta.midX, y: eta.minY + 6), size: 11, weight: .semibold,
+            text("ARRIVE", at: CGPoint(x: eta.midX, y: eta.minY + 5), size: 10, weight: .semibold,
                  color: .lightGray, align: .center, width: etaWidth)
-            text(Fmt.clock(nav.eta), at: CGPoint(x: eta.midX, y: eta.minY + 22), size: 20,
-                 align: .center, width: etaWidth - 8)
+            text(Fmt.clock(nav.eta), at: CGPoint(x: eta.midX, y: eta.minY + 19), size: 19,
+                 align: .center, width: etaWidth - 6)
         }
 
-        // 5. Google attribution (required), bottom right – the bottom left is
-        //    under the dash's turn bubble.
-        let attrRight = vp.maxX(from: 250, to: 282) - 6
+        // 5. Google attribution (required – keep it visible), bottom, between
+        //    the dash's turn bubble (left) and the arrival box (right).
+        let attrRight = d.nav != nil ? eta.minX - 8 : vp.maxX(from: 250, to: 282) - 6
         let attrWidth = attrRight - DashViewport.bubble.maxX - 10
         text("Google", at: CGPoint(x: attrRight, y: 250), size: 13, weight: .semibold,
              color: UIColor(white: light ? 0.25 : 0.9, alpha: 1), align: .right, width: attrWidth)
