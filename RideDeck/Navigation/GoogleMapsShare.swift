@@ -8,6 +8,9 @@ struct SharedPlace: Equatable {
     var name: String
     var query: String                         // what Google Routes gets
     var coordinate: CLLocationCoordinate2D?
+    /// Stops before this destination, in order, from a shared Google Maps
+    /// directions link ("Kathmandu → Bhimdatta → Rishikesh → … → Leh").
+    var via: [SharedPlace] = []
 
     static func == (a: SharedPlace, b: SharedPlace) -> Bool { a.id == b.id }
 }
@@ -108,6 +111,10 @@ enum GoogleMapsShare {
             placeName = segments[i + 1]
         }
 
+        // 0. Directions with several stops: keep every stop, in order, so
+        //    Google plans the same trip (it used to keep only the last one).
+        if let trip = parseDirections(url, params: params) { return trip }
+
         // 1. Exact place position inside the data blob: …!3d27.65!4d85.35
         if let c = coordinate(in: url.absoluteString, pattern: #"!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)"#) {
             return place(c, name: placeName)
@@ -140,6 +147,92 @@ enum GoogleMapsShare {
         }
         if !placeName.isEmpty { return SharedPlace(name: placeName, query: placeName, coordinate: nil) }
         return nil
+    }
+
+    // MARK: Directions links
+
+    /// Stops of a directions link, without the start (Moto Deck always
+    /// starts from where the rider is). Two shapes:
+    /// - `?saddr=Kathmandu&daddr=Bhimdatta to:Rishikesh to:Leh&geocode=…`
+    ///   (what maps.app.goo.gl expands to; `geocode` holds each stop's exact
+    ///   position, start included);
+    /// - `/maps/dir/<start>/<stop>/<stop>/@…/data=…!1d<lng>!2d<lat>…`.
+    /// Returns nil for a one-stop link, which the normal rules handle.
+    static func parseDirections(_ url: URL, params: [String: String]) -> SharedPlace? {
+        var texts: [String] = []
+        var positions: [CLLocationCoordinate2D?] = []
+        var hasStart = false
+
+        if let daddr = params["daddr"], daddr.contains(" to:") {
+            texts = daddr.components(separatedBy: " to:")
+            hasStart = !(params["saddr"] ?? "").isEmpty
+            positions = (params["geocode"] ?? "").components(separatedBy: ";").map(geocodePosition)
+        } else {
+            let raw = url.path.components(separatedBy: "/")
+            guard let i = raw.firstIndex(of: "dir") else { return nil }
+            var parts: [String] = []
+            for part in raw[(i + 1)...] {
+                if part.hasPrefix("@") || part.hasPrefix("data=") { break }
+                parts.append(decode(part))
+            }
+            while parts.last?.isEmpty == true { parts.removeLast() }
+            guard parts.count >= 3 else { return nil }     // start + one stop: normal rules
+            texts = Array(parts.dropFirst())
+            positions = dataBlobPositions(url.absoluteString)
+            if positions.count == parts.count { positions.removeFirst() }   // drop the start's
+        }
+        texts = texts.map { $0.trimmingCharacters(in: .whitespaces) }
+        guard texts.count >= 2, !texts.contains(where: \.isEmpty) else { return nil }
+
+        // Positions line up with the stops only if the counts match.
+        if hasStart && positions.count == texts.count + 1 { positions.removeFirst() }
+        if positions.count != texts.count { positions = Array(repeating: nil, count: texts.count) }
+
+        let stops: [SharedPlace] = zip(texts, positions).map { text, position in
+            if let c = position ?? latLng(text) {
+                return SharedPlace(name: shortName(text), query: PlacesAPI.query(for: c), coordinate: c)
+            }
+            return SharedPlace(name: shortName(text), query: text, coordinate: nil)
+        }
+        guard var destination = stops.last else { return nil }
+        destination.via = Array(stops.dropLast())
+        return destination
+    }
+
+    /// One `geocode=` entry: base64 of a tiny protobuf with field 2 = lat and
+    /// field 3 = lng as fixed32 millionths of a degree.
+    static func geocodePosition(_ entry: String) -> CLLocationCoordinate2D? {
+        var b64 = (entry.removingPercentEncoding ?? entry)
+            .replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while b64.count % 4 != 0 { b64 += "=" }
+        guard let data = Data(base64Encoded: b64) else { return nil }
+        let bytes = [UInt8](data)
+        var lat: Int32?, lng: Int32?
+        var i = 0
+        while i + 5 <= bytes.count {
+            let tag = bytes[i]
+            guard tag & 0x07 == 5 else { break }           // only fixed32 fields come first
+            let value = Int32(bitPattern: UInt32(bytes[i + 1]) | UInt32(bytes[i + 2]) << 8
+                              | UInt32(bytes[i + 3]) << 16 | UInt32(bytes[i + 4]) << 24)
+            if tag == 0x15 { lat = value }
+            if tag == 0x1D { lng = value }
+            i += 5
+        }
+        guard let lat, let lng else { return nil }
+        let c = CLLocationCoordinate2D(latitude: Double(lat) / 1e6, longitude: Double(lng) / 1e6)
+        guard abs(c.latitude) <= 90, abs(c.longitude) <= 180, !(c.latitude == 0 && c.longitude == 0) else { return nil }
+        return c
+    }
+
+    /// Waypoint positions in a /dir/ link's data blob: …!1d<lng>!2d<lat>…
+    static func dataBlobPositions(_ text: String) -> [CLLocationCoordinate2D?] {
+        guard let regex = try? NSRegularExpression(pattern: #"!1d(-?\d+(?:\.\d+)?)!2d(-?\d+(?:\.\d+)?)"#) else { return [] }
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.matches(in: text, range: range).map { m -> CLLocationCoordinate2D? in
+            guard let r1 = Range(m.range(at: 1), in: text), let r2 = Range(m.range(at: 2), in: text),
+                  let lng = Double(text[r1]), let lat = Double(text[r2]) else { return nil }
+            return CLLocationCoordinate2D(latitude: lat, longitude: lng)
+        }
     }
 
     // MARK: Helpers

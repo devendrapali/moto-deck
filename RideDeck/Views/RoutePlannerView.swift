@@ -497,7 +497,12 @@ struct RoutePlannerView: View {
         model.pendingPlace = nil
         searchFocused = false
         results = []
-        if let c = place.coordinate {
+        if !place.via.isEmpty {
+            // A whole trip from a Google Maps directions link: same stops, same order.
+            stops = (place.via + [place]).map { MapStop(name: $0.name, query: $0.query, coordinate: $0.coordinate) }
+            schedulePreview()
+            camera = MapCameraRequest(target: .fitAll)
+        } else if let c = place.coordinate {
             setDestination(c, name: place.name.isEmpty ? nil : place.name)
             camera = MapCameraRequest(target: .focus(c))
         } else {
