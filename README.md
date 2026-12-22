@@ -52,7 +52,7 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
   - Long-press to add stops, drag pins to move them, or search for a place.
   - Map styles: Standard, Dark, Satellite, Terrain, Hybrid, with optional traffic.
   - See the route, distance and time before you start.
-- **Open places from the Google Maps app:** in Google Maps, tap **Share** and pick **Moto Deck**. The place opens in the planner, ready to navigate. You can also paste a Google Maps link into the search box.
+- **Open places from the Google Maps app:** in Google Maps, tap **Share** and pick **Moto Deck**. The place opens in the planner, ready to navigate. Shared directions with several stops keep every stop, in order. You can also paste a Google Maps link into the search box.
 - **Saved places:** save as many places as you like (Home, Office, a favourite café…). Tap one to see the route, then start navigation.
 - **Offline trips:** save a trip's route (and the dash map along it) while you have signal, and get turn-by-turn in the mountains without signal. Guidance picks up wherever you join the route.
 - **Turn-by-turn directions:** routes come from the Google Routes API. The app reroutes when you leave the route.
@@ -84,7 +84,7 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 - **Expenses and spending summary** for the last 6 and 12 months.
 
 ### Trips, documents and safety
-- **Trip planner:** save multi-stop trips and ride them later.
+- **Trip planner:** save multi-stop trips and ride them later. Save a route straight from the planner (**Save as trip**) and see it on a map with its stops, distance and riding time.
 - **Document wallet:** licence, bluebook, insurance and more, with expiry reminders and an optional Face ID lock.
 - **Emergency SOS:** hold the button to text your Google Maps location to your emergency contacts. One-tap emergency calls; Nepal's numbers (Police 100, Ambulance 102, Traffic Police 103) are set by default and can be changed to any country's.
 

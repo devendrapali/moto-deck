@@ -29,6 +29,8 @@ enum SettingsKey {
     static let dashMapTheme = "dashMapTheme"        // "auto" (sunrise/sunset), "dark", "light"
     static let dashPassword = "dashPassword"
     static let dashJoinWiFi = "dashJoinWiFi"        // ask iOS to join the dash Wi-Fi on Connect
+    static let dashKmFormat = "dashKmFormat"        // BubbleKmFormat raw value
+    static let leftHandTraffic = "dashLeftHandTraffic" // roundabout icons go clockwise
     static let dashTiles = "dashboardTiles"
     static let googleKeyName = "googleMapsApiKey"
 }
@@ -63,6 +65,13 @@ enum AppSettings {
     /// Download Google map tiles along the route for the dash map.
     static var dashMapTiles: Bool { d.object(forKey: SettingsKey.dashMapTiles) as? Bool ?? true }
     static var dashMapTheme: String { d.string(forKey: SettingsKey.dashMapTheme) ?? "auto" }
+    /// How the turn bubble gets 1 km and more. Default A (km, units matched
+    /// in both packets); the distance format test shows which one the dash takes.
+    /// Drive on the left (Nepal, India, UK…): clockwise roundabout icons.
+    static var leftHandTraffic: Bool { d.object(forKey: SettingsKey.leftHandTraffic) as? Bool ?? true }
+    static var dashKmFormat: BubbleKmFormat {
+        BubbleKmFormat(rawValue: d.string(forKey: SettingsKey.dashKmFormat) ?? "") ?? .km
+    }
     /// Dash Wi-Fi password (the Tripper's is 12345678).
     static var dashPassword: String {
         let v = d.string(forKey: SettingsKey.dashPassword) ?? ""

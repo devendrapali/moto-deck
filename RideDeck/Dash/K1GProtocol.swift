@@ -12,6 +12,45 @@ enum DashButton: UInt8 {
     case click = 0x18
 }
 
+/// How the turn bubble is sent distances of 1 km and more. Plain metres
+/// stop at "999m"; which km form the dash takes is checked with the
+/// distance format test (Dash → Troubleshooting).
+enum BubbleKmFormat: String, CaseIterable, Identifiable {
+    case km           // A: 0.1 km steps, unit matched in nav packet + route card
+    case kmDecimal    // B: as A, with the dash's decimal flag (060D) on
+    case metresDecimal // C: metres, decimal flag on (the dash may format "1700" itself)
+    case metres       // D: plain metres (shows "999m" above 999)
+
+    var id: String { rawValue }
+    var usesKm: Bool { self == .km || self == .kmDecimal }
+    var decimalFlag: Bool { self == .kmDecimal || self == .metresDecimal }
+    var letter: String {
+        switch self {
+        case .km: return "A"
+        case .kmDecimal: return "B"
+        case .metresDecimal: return "C"
+        case .metres: return "D"
+        }
+    }
+    var title: String {
+        switch self {
+        case .km: return "A – km, units matched"
+        case .kmDecimal: return "B – km + decimal flag"
+        case .metresDecimal: return "C – metres + decimal flag"
+        case .metres: return "D – metres only (999 m max)"
+        }
+    }
+}
+
+/// What the 1 Hz nav packet and the route card carry.
+struct DashNav {
+    var maneuver: UInt8 = K1G.maneuverStraight
+    var toTurn: Double = 0
+    var remaining: Double = 0
+    var remainingSeconds: Double = 0
+    var kmFormat: BubbleKmFormat = .metres
+}
+
 struct DashSegment {
     var type: UInt8
     var sub: UInt8
@@ -61,7 +100,11 @@ enum K1G {
 
     static let navUnitKmTenths = 10
     static let navUnitMeters = 30
+    /// 0x0B is the roundabout "exit 1" icon (icon test video, 2026-12-22);
+    /// the only code known before. Real turns use `DashManeuverCode`.
     static let maneuverContinue: UInt8 = 0x0B
+    /// Plain "straight ahead" arrow.
+    static let maneuverStraight: UInt8 = 0x09
     static let callTail = "0521000132054D000132"
 
     // MARK: Hex helpers
@@ -127,15 +170,37 @@ enum K1G {
     /// and `totalMeters` to put the live values in instead, otherwise the
     /// card (resent every second) fights the 1 Hz nav packet – the dash
     /// then shows "7.9 km" for ever and its turn bubble flickers.
+    ///
+    /// The dash also sets its clock from this card: clock = arrival time
+    /// (0508, "HHMM") minus remaining time (050B, "HHMMSS"). The captured
+    /// 03:03 − 00:10:00 is the 02:53 the bike showed on 2026-12-18 and
+    /// 12-21. Pass `now` (and the remaining seconds, if navigating) so the
+    /// two fields give the real local time.
     static func routeCard(title: String, projectionOn: Bool,
-                          maneuver: UInt8? = nil, totalMeters: Double? = nil) -> [UInt8] {
+                          maneuver: UInt8? = nil, totalMeters: Double? = nil,
+                          primaryMeters: Double? = nil, kmFormat: BubbleKmFormat = .metres,
+                          now: Date? = nil, remainingSeconds: Double = 0,
+                          calendar: Calendar = .current) -> [UInt8] {
         let rt = Array(title.utf8.prefix(60)) + [0x00]
         var b = bytes(routeCardPrefix)
         b.append(0x00)                              // seq (patched on send)
         b += [0x05, 0x01, UInt8((rt.count >> 8) & 0xFF), UInt8(rt.count & 0xFF)]
         b += rt
         var suffix = bytes(routeCardSuffix)
+        if let now {
+            let (eta, left) = clockFields(now: now, remainingSeconds: remainingSeconds, calendar: calendar)
+            setTLV(&suffix, tag: 0x0508, value: Array(eta.utf8))
+            setTLV(&suffix, tag: 0x050B, value: Array(left.utf8))
+        }
         if let maneuver { setTLV(&suffix, tag: 0x0502, value: [maneuver]) }
+        // The card has its own next-turn unit (0506) and decimal flag
+        // (060D). They must match the nav packet: the captured "metres"
+        // unit, resent every second, turned 1.7 km (17 × 0.1 km) into "17 m".
+        if let primaryMeters {
+            let (_, pUnit) = primaryDistanceFields(primaryMeters, format: kmFormat)
+            setTLV(&suffix, tag: 0x0506, value: bytes(unitByte(pUnit)))
+            setTLV(&suffix, tag: 0x060D, value: [kmFormat.decimalFlag ? 0x55 : 0xAA])
+        }
         if let totalMeters {
             let (tVal, tUnit) = distanceFields(totalMeters)
             setTLV(&suffix, tag: 0x0509, value: [UInt8((tVal >> 8) & 0xFF), UInt8(tVal & 0xFF)])
@@ -175,6 +240,20 @@ enum K1G {
         }
     }
 
+    /// Arrival time "HHMM" (24 h, local) and remaining time "HHMMSS", both
+    /// in whole minutes so that arrival − remaining is exactly the current
+    /// hour and minute (the dash shows that difference as its clock).
+    static func clockFields(now: Date, remainingSeconds: Double, calendar: Calendar) -> (String, String) {
+        let parts = calendar.dateComponents([.hour, .minute], from: now)
+        let nowMinutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        let seconds = remainingSeconds.isFinite ? max(0, remainingSeconds) : 0
+        let left: Int = min(99 * 60 + 59, Int((seconds / 60).rounded()))
+        let eta: Int = (nowMinutes + left) % (24 * 60)
+        let etaText = String(format: "%02d%02d", eta / 60, eta % 60)
+        let leftText = String(format: "%02d%02d00", left / 60, left % 60)
+        return (etaText, leftText)
+    }
+
     /// The unit is appended as decimal digits in the stock app, so 30 → byte 0x30.
     private static func unitByte(_ unit: Int) -> String {
         String(unit)
@@ -186,16 +265,17 @@ enum K1G {
         return (min(65_535, Int((meters / 100).rounded())), navUnitKmTenths)
     }
 
-    /// The turn bubble ignores the km unit for the next-turn distance: 1.7 km
-    /// sent as 17 × 0.1 km showed "17 m" on the bike (2026-12-21). So the
-    /// next-turn distance always goes out in plain metres ("1700 m").
-    static func primaryDistanceFields(_ meters: Double) -> (Int, Int) {
-        (min(65_535, Int(max(0, meters).rounded())), navUnitMeters)
+    /// Next-turn distance for the turn bubble. In plain metres the bubble
+    /// stops at "999m" (2026-12-22). The km formats send 0.1 km steps from
+    /// 1 km up; the route card must then carry the same unit (see routeCard).
+    static func primaryDistanceFields(_ meters: Double, format: BubbleKmFormat = .metres) -> (Int, Int) {
+        if format.usesKm && meters >= 1000 { return distanceFields(meters) }
+        return (min(65_535, Int(max(0, meters).rounded())), navUnitMeters)
     }
 
     static func activeNav(maneuver: UInt8, primaryMeters: Double, totalMeters: Double,
-                          projectionOn: Bool = true) -> [UInt8] {
-        let (pVal, pUnit) = primaryDistanceFields(primaryMeters)
+                          projectionOn: Bool = true, kmFormat: BubbleKmFormat = .metres) -> [UInt8] {
+        let (pVal, pUnit) = primaryDistanceFields(primaryMeters, format: kmFormat)
         let (tVal, tUnit) = distanceFields(totalMeters)
         let tlvs = [
             "05020001" + hex2(Int(maneuver)),
@@ -205,7 +285,7 @@ enum K1G {
             "05460001" + unitByte(tUnit),
             "050A0001" + "55",                          // decimal separator "."
             "06050001" + (projectionOn ? "55" : "AA"),
-            "060D0001" + "AA",                          // decimal formatting off
+            "060D0001" + (kmFormat.decimalFlag ? "55" : "AA"),   // decimal formatting
         ]
         let inner = hex4(tlvs.count + 1) + "00000000020100054B31472000" + tlvs.joined()
         var b = bytes("0000" + inner)
@@ -335,6 +415,8 @@ enum K1G {
     // MARK: Self-test against bytes produced by the original Python code
 
     static func selfTest() -> [String] {
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(identifier: "UTC") ?? .current
         func check(_ name: String, _ got: [UInt8], _ expected: String) -> String {
             hex(got) == expected ? "PASS \(name)" : "FAIL \(name)\n  got      \(hex(got))\n  expected \(expected)"
         }
@@ -343,12 +425,21 @@ enum K1G {
                   "0074001100000000020100054B314720000501000A4B6174686D616E647500050200013C050300013405050002000A050600013005070001300508000430333033055400013005090002004F0546000110050A000155050C000104050B000630303130303005550001200605000155060D0001AA"),
             check("live route card", routeCard(title: "Kathmandu", projectionOn: true, maneuver: 0x0B, totalMeters: 5_600),
                   "0074001100000000020100054B314720000501000A4B6174686D616E647500050200010B050300013405050002000A05060001300507000130050800043033303305540001300509000200380546000110050A000155050C000104050B000630303130303005550001200605000155060D0001AA"),
+            check("route card clock 18:20", routeCard(title: "Kathmandu", projectionOn: true, maneuver: 0x0B, totalMeters: 5_600,
+                                                      now: Date(timeIntervalSince1970: 18 * 3600 + 20 * 60),
+                                                      remainingSeconds: 754, calendar: utcCalendar),
+                  "0074001100000000020100054B314720000501000A4B6174686D616E647500050200010B050300013405050002000A05060001300507000130050800043138333305540001300509000200380546000110050A000155050C000104050B000630303133303005550001200605000155060D0001AA"),
+            check("route card km unit", routeCard(title: "Kathmandu", projectionOn: true, maneuver: 0x0B, totalMeters: 5_600,
+                                                  primaryMeters: 1_700, kmFormat: .km),
+                  "0074001100000000020100054B314720000501000A4B6174686D616E647500050200010B050300013405050002000A05060001100507000130050800043033303305540001300509000200380546000110050A000155050C000104050B000630303130303005550001200605000155060D0001AA"),
             check("hostname", hostnameAnnounce("iPhone"),
                   "001C000200000000020100054B31472001060B00076950686F6E6500"),
             check("nav info", activeNav(maneuver: 0x0B, primaryMeters: 350, totalMeters: 12_300),
                   "003B000900000000020100054B31472000050200010B05040002015E050600013005090002007B0546000110050A0001550605000155060D0001AA"),
             check("nav info 1.7 km", activeNav(maneuver: 0x0B, primaryMeters: 1_700, totalMeters: 12_300),
                   "003B000900000000020100054B31472000050200010B0504000206A4050600013005090002007B0546000110050A0001550605000155060D0001AA"),
+            check("nav info 1.7 km (format A)", activeNav(maneuver: 0x0B, primaryMeters: 1_700, totalMeters: 12_300, kmFormat: .km),
+                  "003B000900000000020100054B31472000050200010B050400020011050600011005090002007B0546000110050A0001550605000155060D0001AA"),
             check("heartbeat", heartbeat(batteryPercent: 80),
                   "0044000A00000000020100054B3147200006080001FF0610000129060300015506040001B4060F0001AA054C000117052D00020000051B0001160521000132054D000132"),
             check("metadata", metadata(),

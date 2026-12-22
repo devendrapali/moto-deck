@@ -31,8 +31,9 @@ final class DashLink {
 
     var onStateChange: ((State, String?) -> Void)?
     var onButton: ((DashButton) -> Void)?
-    /// Provides (maneuver, metres to turn, metres remaining) for the 1 Hz nav packet.
-    var navProvider: (() -> (UInt8, Double, Double))?
+    /// Provides the turn code, distances, time left and km format for the
+    /// 1 Hz nav packet and the route card.
+    var navProvider: (() -> DashNav)?
     var batteryPercent: Int = 80
 
     private let config: Config
@@ -229,16 +230,19 @@ final class DashLink {
         }
     }
 
-    private func currentNav() -> (UInt8, Double, Double) {
-        navProvider?() ?? (K1G.maneuverContinue, 500, 500)
+    private func currentNav() -> DashNav {
+        navProvider?() ?? DashNav()
     }
 
-    /// Route card with the same turn code and remaining distance as the nav
-    /// packet, so the two never disagree on the dash.
+    /// Route card with the same turn code, distances and units as the nav
+    /// packet, so the two never disagree on the dash. It also carries the
+    /// arrival and remaining time, from which the dash sets its clock.
     private func liveCard(projectionOn: Bool) -> [UInt8] {
-        let (maneuver, _, remaining) = currentNav()
+        let nav = currentNav()
         return K1G.routeCard(title: config.routeTitle, projectionOn: projectionOn,
-                             maneuver: maneuver, totalMeters: remaining)
+                             maneuver: nav.maneuver, totalMeters: nav.remaining,
+                             primaryMeters: nav.toTurn, kmFormat: nav.kmFormat,
+                             now: Date(), remainingSeconds: nav.remainingSeconds)
     }
 
     /// Sends the nav packet and route card now instead of waiting for the
@@ -252,8 +256,9 @@ final class DashLink {
     }
 
     private func sendNavInfo() {
-        let (maneuver, toTurn, remaining) = currentNav()
-        send(K1G.activeNav(maneuver: maneuver, primaryMeters: toTurn, totalMeters: remaining))
+        let nav = currentNav()
+        send(K1G.activeNav(maneuver: nav.maneuver, primaryMeters: nav.toTurn, totalMeters: nav.remaining,
+                           kmFormat: nav.kmFormat))
     }
 
     private func tick() {

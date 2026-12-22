@@ -43,6 +43,9 @@ struct DashFrameData {
     /// Turn-icon test: the code sent to the dash, drawn big so a video of
     /// the dash shows which icon belongs to which code.
     var iconTestCode: Int?
+    var iconTestName: String?
+    /// Distance format test: "letter|expected text", drawn big for a video.
+    var distanceTestLabel: String?
     /// Dark or light map (the dash has a day and a night look).
     var mapTheme: MapTheme = .dark
     var accent = UIColor(red: 1.0, green: 0.55, blue: 0.1, alpha: 1)
@@ -184,7 +187,11 @@ final class DashRenderer {
 
         let vp = DashViewport(margin: d.safeInset)
         if let code = d.iconTestCode {
-            drawIconTest(code, vp: vp)
+            drawIconTest(code, name: d.iconTestName, vp: vp)
+            return
+        }
+        if let label = d.distanceTestLabel {
+            drawDistanceTest(label, vp: vp)
             return
         }
 
@@ -619,8 +626,18 @@ final class DashRenderer {
     /// 25 px grid, the circle RideDeck treats as visible (green) and where the
     /// dash's own turn bubble sits (red). If the green circle doesn't match
     /// the screen edge on the bike, change the safe-area margin.
-    private func drawIconTest(_ code: Int, vp: DashViewport) {
+    private func drawIconTest(_ code: Int, name: String?, vp: DashViewport) {
         let c = DashViewport.center
+        if let name {
+            text("TURN ICON CHECK", at: CGPoint(x: c.x, y: vp.topY(forWidth: 300) + 6), size: 20,
+                 color: .orange, align: .center, width: 300)
+            text(name, at: CGPoint(x: c.x + 50, y: 85), size: 44, align: .center, width: 340, lines: 2)
+            text(String(format: "code 0x%02X", code), at: CGPoint(x: c.x + 50, y: 190), size: 26, weight: .semibold,
+                 color: .lightGray, align: .center, width: 330)
+            text("← should match this", at: CGPoint(x: 172, y: 240), size: 17, weight: .medium,
+                 color: .orange, width: 300)
+            return
+        }
         text("TURN ICON TEST", at: CGPoint(x: c.x, y: vp.topY(forWidth: 300) + 6), size: 20,
              color: .orange, align: .center, width: 300)
         text(String(format: "0x%02X", code), at: CGPoint(x: c.x + 50, y: 85), size: 84,
@@ -628,6 +645,21 @@ final class DashRenderer {
         text("code \(code)", at: CGPoint(x: c.x + 50, y: 190), size: 30, weight: .semibold,
              color: .lightGray, align: .center, width: 330)
         text("← the dash's icon for this code", at: CGPoint(x: 172, y: 240), size: 17, weight: .medium,
+             color: .orange, width: 300)
+    }
+
+    private func drawDistanceTest(_ label: String, vp: DashViewport) {
+        let parts = label.split(separator: "|").map(String.init)
+        let letter = parts.first ?? "?"
+        let expected = parts.count > 1 ? parts[1] : ""
+        let c = DashViewport.center
+        text("DISTANCE TEST", at: CGPoint(x: c.x, y: vp.topY(forWidth: 300) + 6), size: 20,
+             color: .orange, align: .center, width: 300)
+        text("Format " + letter, at: CGPoint(x: c.x + 50, y: 70), size: 64,
+             align: .center, width: 330)
+        text("sending " + expected, at: CGPoint(x: c.x + 50, y: 160), size: 30, weight: .semibold,
+             color: .lightGray, align: .center, width: 330)
+        text("← does the bubble match?", at: CGPoint(x: 172, y: 240), size: 17, weight: .medium,
              color: .orange, width: 300)
     }
 

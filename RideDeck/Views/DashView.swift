@@ -20,6 +20,8 @@ struct DashView: View {
     @AppStorage(SettingsKey.dashVideoKbps) private var videoKbps = 500
     @AppStorage(SettingsKey.dashMapTiles) private var mapTiles = true
     @AppStorage(SettingsKey.dashMapTheme) private var mapTheme = "auto"
+    @AppStorage(SettingsKey.dashKmFormat) private var kmFormat = BubbleKmFormat.km.rawValue
+    @AppStorage(SettingsKey.leftHandTraffic) private var leftHandTraffic = true
     @State private var tileCacheText = ""
     @State private var iconTestSeconds = 1.5
 
@@ -83,6 +85,7 @@ struct DashView: View {
                 Text("The software encoder keeps the dash picture running with the phone locked in your pocket. The hardware encoder uses a little less battery but iOS pauses it when the screen locks. Lower the quality if the dash picture stutters. Map look \"Auto\" shows the light map from sunrise to sunset and the dark map at night, like the dash's own auto mode (the dash uses a light sensor the app can't read, so in tunnels or heavy cloud they may differ for a while). When navigation starts, map tiles along the route are downloaded – in Auto both looks (needs \"Map Tiles API\" on your Google key). Changes apply on the next connect.")
             }
 
+            distanceSection
             iconTestSection
             troubleshootingSection
         }
@@ -192,10 +195,31 @@ struct DashView: View {
         }
     }
 
+    private var distanceSection: some View {
+        Section {
+            Picker("Format", selection: $kmFormat) {
+                ForEach(BubbleKmFormat.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            if let step = dash.distanceTestStep, step < DashController.distanceTestSteps.count {
+                let test = DashController.distanceTestSteps[step]
+                LabeledContent("Testing", value: "\(test.format.letter), \(test.meters >= 1000 ? "1.7 km" : "650 m")")
+                Button("Stop test", role: .destructive) { dash.stopDistanceTest() }
+            } else {
+                Button("Start distance format test") { dash.startDistanceTest() }
+                    .disabled(!dash.isConnected)
+            }
+        } header: {
+            Text("Turn distance over 1 km")
+        } footer: {
+            Text("In plain metres the dash's turn bubble stops at 999 m. The test shows formats A to D on the dash, each with 1.7 km and then 650 m, 3 s each (about 25 s). Film the bubble, then pick the letter whose bubble read \"1.7 km\" and \"650 m\" correctly. Takes effect at once.")
+        }
+    }
+
     private var iconTestSection: some View {
         Section {
+            Toggle("Traffic drives on the left", isOn: $leftHandTraffic)
             if let code = dash.iconTestCode {
-                LabeledContent("Sending code", value: String(format: "0x%02X (%d)", code, code))
+                LabeledContent(dash.iconTestName ?? "Sending code", value: String(format: "0x%02X (%d)", code, code))
                 HStack {
                     Button("Previous") { dash.stepIconTest(-1) }
                     Spacer()
@@ -209,13 +233,15 @@ struct DashView: View {
                     Text("1.5 s (about 3 min)").tag(1.5)
                     Text("3 s (about 6 min)").tag(3.0)
                 }
+                Button("Check chosen icons (about 50 s)") { dash.startIconCheck() }
+                    .disabled(!dash.isConnected)
                 Button("Start turn icon test") { dash.startIconTest(secondsPerCode: iconTestSeconds) }
                     .disabled(!dash.isConnected)
             }
         } header: {
-            Text("Turn icon test")
+            Text("Turn icons")
         } footer: {
-            Text("The dash draws its own turn icon in the round bubble, chosen by a code number. Only one code is known so far, so the bubble shows the same icon for every turn. This test sends every code from 0x00 to 0x7F and shows the number on the dash. Film the dash for the whole test (about 3 minutes at 1.5 s per code; pick 3 s if the bubble can't keep up) and share the video plus the connection log – then left, right, roundabout, U-turn and so on can be mapped. Tap Previous/Next to step by hand.")
+            Text("Moto Deck now sends the matching icon for each turn (read from your icon test video). \"Traffic drives on the left\" picks clockwise roundabout icons (Nepal, India, UK); turn it off where traffic keeps right. \"Check chosen icons\" shows 16 turns for 3 s each with the name on the dash – film it and tell me any that look wrong. The full icon test sends every code 0x00–0x7F (1.5 s each).")
         }
     }
 

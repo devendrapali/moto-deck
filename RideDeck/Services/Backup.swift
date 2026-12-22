@@ -219,7 +219,8 @@ enum Backup {
         SettingsKey.dashSafeInset, SettingsKey.dashReplyCommands, SettingsKey.dashHostname,
         SettingsKey.dashAutoConnect, SettingsKey.dashEncoder, SettingsKey.dashVideoKbps,
         SettingsKey.dashMapTiles, SettingsKey.dashMapTheme, SettingsKey.dashTiles,
-        SettingsKey.dashPassword, SettingsKey.dashJoinWiFi,
+        SettingsKey.dashPassword, SettingsKey.dashJoinWiFi, SettingsKey.dashKmFormat,
+        SettingsKey.leftHandTraffic,
         "plannerMapStyle", "plannerTraffic", "maintenanceSuggestionsVersion", "acceptedTermsVersion",
     ]
 

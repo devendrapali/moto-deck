@@ -18,7 +18,11 @@ final class DashController: ObservableObject {
     }
     /// Turn-icon test: the maneuver code being sent instead of the real one.
     @Published private(set) var iconTestCode: Int?
+    /// Set while "Check chosen icons" runs: what the current code should show.
+    @Published private(set) var iconTestName: String?
     @Published private(set) var reconnecting = false
+    /// Distance format test: the step being shown (see `distanceTestSteps`).
+    @Published private(set) var distanceTestStep: Int?
 
     private var link: DashLink?
     private var encoder: DashVideoEncoder?     // only touched on videoQueue
@@ -32,7 +36,7 @@ final class DashController: ObservableObject {
 
     private let lock = NSLock()
     private var frameData = DashFrameData()
-    private var navValues: (UInt8, Double, Double) = (K1G.maneuverContinue, 500, 500)
+    private var navValues = DashNav()
     private var images: [(UIImage, String)] = []
     private var imageIndex = 0
 
@@ -41,6 +45,9 @@ final class DashController: ObservableObject {
     private var reconnectUntil: Date?
     private var reconnectAttempts = 0
     private var iconTestTimer: Timer?
+    private var distanceTestTimer: Timer?
+    /// Copy of `distanceTestStep` for the link's thread (guarded by `lock`).
+    private var distanceTestShared: Int?
     /// Bumped by connect/disconnect, so a late Wi-Fi join answer is ignored.
     private var connectGeneration = 0
     private var joiningWiFi = false
@@ -120,10 +127,16 @@ final class DashController: ObservableObject {
         config.requireReply = requireReply
         let newLink = DashLink(config: config)
         newLink.navProvider = { [weak self] in
-            guard let self else { return (K1G.maneuverContinue, 500, 500) }
+            guard let self else { return DashNav() }
             self.lock.lock(); defer { self.lock.unlock() }
             var values = self.navValues
-            if let code = self.frameData.iconTestCode { values.0 = UInt8(code) }
+            values.kmFormat = AppSettings.dashKmFormat
+            if let code = self.frameData.iconTestCode { values.maneuver = UInt8(code) }
+            if let step = self.distanceTestShared, step < Self.distanceTestSteps.count {
+                let test = Self.distanceTestSteps[step]
+                values.toTurn = test.meters
+                values.kmFormat = test.format
+            }
             return values
         }
         newLink.onButton = { [weak self] button in
@@ -149,6 +162,7 @@ final class DashController: ObservableObject {
         joiningWiFi = false
         cancelReconnect()
         stopIconTest()
+        stopDistanceTest()
         stopVideo()
         link?.stop()
         link = nil
@@ -243,11 +257,27 @@ final class DashController: ObservableObject {
     /// code on the dash, so a video tells us which icon is which. Each code
     /// is pushed to the dash at once, so 1.5 s per code is enough (~3 min).
     func startIconTest(from code: Int = 0, secondsPerCode: Double = 1.5) {
+        stopDistanceTest()
         setIconTestCode(max(0, min(0x7F, code)))
         iconTestTimer?.invalidate()
         iconTestTimer = Timer.scheduledTimer(withTimeInterval: max(0.5, secondsPerCode), repeats: true) { [weak self] _ in
             guard let self, let code = self.iconTestCode else { return }
             if code >= 0x7F { self.stopIconTest() } else { self.setIconTestCode(code + 1) }
+        }
+    }
+
+    /// Shows each chosen turn icon for 3 s with its name on the dash, to
+    /// confirm the mapping read from the icon test video.
+    func startIconCheck() {
+        stopDistanceTest()
+        let list = DashManeuverCode.checkList(leftHandTraffic: AppSettings.leftHandTraffic)
+        var index = 0
+        setIconTestCode(Int(list[0].code), name: list[0].name)
+        iconTestTimer?.invalidate()
+        iconTestTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            index += 1
+            if index >= list.count { self.stopIconTest() } else { self.setIconTestCode(Int(list[index].code), name: list[index].name) }
         }
     }
 
@@ -266,10 +296,55 @@ final class DashController: ObservableObject {
         log.add("Turn icon test stopped")
     }
 
-    private func setIconTestCode(_ code: Int?) {
+    private func setIconTestCode(_ code: Int?, name: String? = nil) {
         iconTestCode = code
-        mutate { $0.iconTestCode = code }
-        if let code { log.add(String(format: "Turn icon test: code 0x%02X (%d)", code, code)) }
+        iconTestName = name
+        mutate {
+            $0.iconTestCode = code
+            $0.iconTestName = name
+        }
+        if let code { log.add(String(format: "Turn icon test: code 0x%02X (%d)%@", code, code, name.map { " – " + $0 } ?? "")) }
+        link?.pushNavNow()
+    }
+
+    // MARK: Distance format test
+
+    /// Each km format at 1.7 km, then at 650 m (to see that short
+    /// distances still read right), 3 s each, labelled on the dash.
+    static let distanceTestSteps: [(format: BubbleKmFormat, meters: Double)] =
+        BubbleKmFormat.allCases.flatMap { [($0, 1700.0), ($0, 650.0)] }
+
+    func startDistanceTest() {
+        stopIconTest()
+        setDistanceTestStep(0)
+        distanceTestTimer?.invalidate()
+        distanceTestTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            guard let self, let step = self.distanceTestStep else { return }
+            if step + 1 >= Self.distanceTestSteps.count { self.stopDistanceTest() } else { self.setDistanceTestStep(step + 1) }
+        }
+    }
+
+    func stopDistanceTest() {
+        distanceTestTimer?.invalidate()
+        distanceTestTimer = nil
+        guard distanceTestStep != nil else { return }
+        setDistanceTestStep(nil)
+        log.add("Distance format test stopped")
+    }
+
+    private func setDistanceTestStep(_ step: Int?) {
+        distanceTestStep = step
+        lock.lock()
+        distanceTestShared = step
+        lock.unlock()
+        var label: String?
+        if let step, step < Self.distanceTestSteps.count {
+            let test = Self.distanceTestSteps[step]
+            let expected = test.meters >= 1000 ? String(format: "%.1f km", test.meters / 1000) : String(format: "%.0f m", test.meters)
+            label = test.format.letter + "|" + expected
+            log.add("Distance format test: \(test.format.title), sending \(expected)")
+        }
+        mutate { $0.distanceTestLabel = label }
         link?.pushNavNow()
     }
 
@@ -411,9 +486,12 @@ final class DashController: ObservableObject {
         }
         lock.lock()
         if let nav {
-            navValues = (K1G.maneuverContinue, nav.distanceToTurn, nav.remainingMeters)
+            navValues = DashNav(maneuver: DashManeuverCode.code(for: nav.maneuver, instruction: nav.instruction,
+                                                                arrived: nav.arrived),
+                                toTurn: nav.distanceToTurn, remaining: nav.remainingMeters,
+                                remainingSeconds: nav.remainingSeconds)
         } else {
-            navValues = (K1G.maneuverContinue, 0, 0)
+            navValues = DashNav()
         }
         lock.unlock()
         logTurnChange(nav, location: location)
