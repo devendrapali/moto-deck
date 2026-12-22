@@ -44,10 +44,28 @@ jobs:
           # RideDeck name and bundle ID, so installs update the same app.
           zip -qry "MotoDeck-${VERSION}.ipa" Payload
 
+      # Second IPA with the Hotspot Configuration entitlement, so the app can
+      # show "Wants to Join Wi-Fi Network RE_..." like the official app.
+      # Ad-hoc signed only to carry the entitlement; Sideloadly re-signs it.
+      # A free Apple ID may refuse it: then install the normal IPA above.
+      - name: Package the Wi-Fi join IPA
+        continue-on-error: true
+        run: |
+          rm -rf WiFiJoin && mkdir -p WiFiJoin
+          cp -R Payload WiFiJoin/Payload
+          APP="WiFiJoin/Payload/RideDeck.app"
+          find "$APP" -depth \( -name "*.appex" -o -name "*.framework" -o -name "*.dylib" \) -print0 |
+            while IFS= read -r -d '' item; do codesign --force --sign - "$item"; done
+          codesign --force --sign - --entitlements Config/RideDeck-WiFiJoin.entitlements "$APP"
+          codesign -d --entitlements - "$APP" || true
+          (cd WiFiJoin && zip -qry "../MotoDeck-${VERSION}-wifi-join.ipa" Payload)
+
       - uses: actions/upload-artifact@v4
         with:
           name: MotoDeck-ipa-${{ env.VERSION }}
-          path: MotoDeck-${{ env.VERSION }}.ipa
+          path: |
+            MotoDeck-${{ env.VERSION }}.ipa
+            MotoDeck-${{ env.VERSION }}-wifi-join.ipa
 
       - name: Collect compile errors
         if: failure()

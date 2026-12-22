@@ -11,8 +11,11 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         synth.delegate = self
     }
 
+    /// Speaks only when "Voice guidance" is on (Settings). Every prompt goes
+    /// through here, so the start-of-route and reroute announcements obey
+    /// the switch too (they used to talk even with voice off).
     func speak(_ text: String) {
-        guard !text.isEmpty else { return }
+        guard AppSettings.voiceGuidance, !text.isEmpty else { return }
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .voicePrompt,
                                  options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])

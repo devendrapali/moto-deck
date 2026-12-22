@@ -179,7 +179,7 @@ final class AppModel: ObservableObject {
                     tripKm: recorder.distanceMeters / 1000, rideSeconds: seconds,
                     averageKmh: recorder.averageSpeedKmh, nav: snapshot,
                     location: location?.coordinate,
-                    course: recorder.lastCourse >= 0 ? recorder.lastCourse : (location?.course ?? -1))
+                    course: recorder.lastCourse >= 0 ? recorder.lastCourse : (location.flatMap(Geo.reliableCourse) ?? -1))
 
         if recorder.isRecording {
             live.update(RideActivityAttributes.ContentState(

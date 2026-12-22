@@ -74,7 +74,7 @@ final class RideRecorder: ObservableObject {
         guard isRecording, loc.horizontalAccuracy >= 0, loc.horizontalAccuracy <= 35 else { return }
         let speedKmh = max(0, loc.speed) * 3.6
         currentSpeedKmh = speedKmh
-        if loc.course >= 0 && speedKmh > 4 { lastCourse = loc.course }
+        if let course = Geo.reliableCourse(loc) { lastCourse = course }
 
         if let last = lastAccepted {
             let d = loc.distance(from: last)

@@ -16,6 +16,8 @@ struct DashView: View {
     @AppStorage(SettingsKey.dashSafeInset) private var safeInset = AppSettings.defaultSafeInset
     @AppStorage(SettingsKey.dashReplyCommands) private var replyCommands = false
     @AppStorage(SettingsKey.dashHostname) private var hostname = "iPhone"
+    @AppStorage(SettingsKey.dashPassword) private var wifiPassword = ""
+    @AppStorage(SettingsKey.dashJoinWiFi) private var joinWiFi = true
     @AppStorage(SettingsKey.dashEncoder) private var encoderMode = "software"
     @AppStorage(SettingsKey.dashVideoKbps) private var videoKbps = 500
     @AppStorage(SettingsKey.dashMapTiles) private var mapTiles = true
@@ -39,6 +41,12 @@ struct DashView: View {
                 TextField("Dash Wi-Fi name, e.g. RE_1234_250101", text: $ssid)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                Toggle("Join the dash Wi-Fi on Connect", isOn: $joinWiFi)
+                if joinWiFi {
+                    TextField("Wi-Fi password (default 12345678)", text: $wifiPassword)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
                 TextField("Dash IP", text: $ip)
                     .keyboardType(.numbersAndPunctuation)
                 Picker("Connection", selection: $mode) {
@@ -52,7 +60,7 @@ struct DashView: View {
             } header: {
                 Text("Connection settings")
             } footer: {
-                Text("The Wi-Fi name must match exactly – it is part of the pairing handshake. If the bike is switched off or the phone loses the dash Wi-Fi, Moto Deck notices within about 10 seconds and reconnects by itself for up to 20 minutes. 4 fps is what the official app uses; drop back to 4 if the dash flickers. Try \"Answer extra dash commands\" if your firmware won't stay connected.")
+                Text("The Wi-Fi name must match exactly – it is part of the pairing handshake. \"Join the dash Wi-Fi on Connect\" asks iOS to switch to the dash network, like the official app (\"Moto Deck\" Wants to Join Wi-Fi Network…). It only works in the \"wifi-join\" build; otherwise join it in iPhone Settings and the connection log says so. If the bike is switched off or the phone loses the dash Wi-Fi, Moto Deck notices within about 10 seconds and reconnects by itself for up to 20 minutes. 4 fps is what the official app uses; drop back to 4 if the dash flickers. Try \"Answer extra dash commands\" if your firmware won't stay connected.")
             }
 
             Section {
@@ -124,7 +132,7 @@ struct DashView: View {
                 LabeledContent("Frames sent", value: "\(dash.framesSent)")
             }
         } footer: {
-            Text("1. Dash: Settings → Appearance → Screen Type → Digital, then switch on the dash Wi-Fi.\n2. iPhone Settings → Wi-Fi → join RE_xxxx (password 12345678).\n3. Come back here and tap Connect.")
+            Text("1. Dash: Settings → Appearance → Screen Type → Digital, then switch on the dash Wi-Fi.\n2. Tap Connect and allow \"Join\". If no Join prompt appears: iPhone Settings → Wi-Fi → join RE_xxxx (password 12345678), then come back and tap Connect.")
         }
     }
 

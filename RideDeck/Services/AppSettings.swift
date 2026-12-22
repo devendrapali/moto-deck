@@ -27,6 +27,8 @@ enum SettingsKey {
     static let dashVideoKbps = "dashVideoKbps"
     static let dashMapTiles = "dashMapTiles"
     static let dashMapTheme = "dashMapTheme"        // "auto" (sunrise/sunset), "dark", "light"
+    static let dashPassword = "dashPassword"
+    static let dashJoinWiFi = "dashJoinWiFi"        // ask iOS to join the dash Wi-Fi on Connect
     static let dashTiles = "dashboardTiles"
     static let googleKeyName = "googleMapsApiKey"
 }
@@ -61,6 +63,12 @@ enum AppSettings {
     /// Download Google map tiles along the route for the dash map.
     static var dashMapTiles: Bool { d.object(forKey: SettingsKey.dashMapTiles) as? Bool ?? true }
     static var dashMapTheme: String { d.string(forKey: SettingsKey.dashMapTheme) ?? "auto" }
+    /// Dash Wi-Fi password (the Tripper's is 12345678).
+    static var dashPassword: String {
+        let v = d.string(forKey: SettingsKey.dashPassword) ?? ""
+        return v.isEmpty ? "12345678" : v
+    }
+    static var dashJoinWiFi: Bool { d.object(forKey: SettingsKey.dashJoinWiFi) as? Bool ?? true }
     static var dashHostname: String {
         let v = d.string(forKey: SettingsKey.dashHostname) ?? ""
         return v.isEmpty ? "iPhone" : v

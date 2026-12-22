@@ -186,9 +186,16 @@ enum K1G {
         return (min(65_535, Int((meters / 100).rounded())), navUnitKmTenths)
     }
 
+    /// The turn bubble ignores the km unit for the next-turn distance: 1.7 km
+    /// sent as 17 × 0.1 km showed "17 m" on the bike (2026-12-21). So the
+    /// next-turn distance always goes out in plain metres ("1700 m").
+    static func primaryDistanceFields(_ meters: Double) -> (Int, Int) {
+        (min(65_535, Int(max(0, meters).rounded())), navUnitMeters)
+    }
+
     static func activeNav(maneuver: UInt8, primaryMeters: Double, totalMeters: Double,
                           projectionOn: Bool = true) -> [UInt8] {
-        let (pVal, pUnit) = distanceFields(primaryMeters)
+        let (pVal, pUnit) = primaryDistanceFields(primaryMeters)
         let (tVal, tUnit) = distanceFields(totalMeters)
         let tlvs = [
             "05020001" + hex2(Int(maneuver)),
@@ -340,6 +347,8 @@ enum K1G {
                   "001C000200000000020100054B31472001060B00076950686F6E6500"),
             check("nav info", activeNav(maneuver: 0x0B, primaryMeters: 350, totalMeters: 12_300),
                   "003B000900000000020100054B31472000050200010B05040002015E050600013005090002007B0546000110050A0001550605000155060D0001AA"),
+            check("nav info 1.7 km", activeNav(maneuver: 0x0B, primaryMeters: 1_700, totalMeters: 12_300),
+                  "003B000900000000020100054B31472000050200010B0504000206A4050600013005090002007B0546000110050A0001550605000155060D0001AA"),
             check("heartbeat", heartbeat(batteryPercent: 80),
                   "0044000A00000000020100054B3147200006080001FF0610000129060300015506040001B4060F0001AA054C000117052D00020000051B0001160521000132054D000132"),
             check("metadata", metadata(),

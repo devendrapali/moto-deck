@@ -288,6 +288,16 @@ enum Polyline {
 }
 
 enum Geo {
+    /// GPS course only when it can be trusted: moving at least 8 km/h with
+    /// a decent fix. Standing still, iPhone GPS reports a few km/h of noise
+    /// with a random course, which spun the dash map at traffic lights.
+    static func reliableCourse(_ loc: CLLocation) -> Double? {
+        guard loc.course >= 0, loc.speed >= 2.2,
+              loc.horizontalAccuracy >= 0, loc.horizontalAccuracy <= 30 else { return nil }
+        if loc.courseAccuracy < 0 || loc.courseAccuracy > 40 { return nil }
+        return loc.course
+    }
+
     static func distance(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
         CLLocation(latitude: a.latitude, longitude: a.longitude)
             .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))

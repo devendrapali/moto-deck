@@ -41,6 +41,9 @@ final class DashController: ObservableObject {
     private var reconnectUntil: Date?
     private var reconnectAttempts = 0
     private var iconTestTimer: Timer?
+    /// Bumped by connect/disconnect, so a late Wi-Fi join answer is ignored.
+    private var connectGeneration = 0
+    private var joiningWiFi = false
 
     // Route and turn notes for the connection log.
     private var routeLogLines: [String] = []
@@ -61,7 +64,7 @@ final class DashController: ObservableObject {
     // MARK: Connect / disconnect
 
     func connect(routeTitle: String) {
-        guard link == nil else { return }
+        guard link == nil, !joiningWiFi else { return }
         guard !AppSettings.dashSSID.isEmpty else {
             state = .failed
             message = "Enter your dash Wi-Fi name (SSID) in Dash settings first."
@@ -73,7 +76,39 @@ final class DashController: ObservableObject {
         routeLogLines.forEach { log.add($0) }
         lastLoggedTurn = ""
         self.routeTitle = routeTitle.isEmpty ? "Moto Deck" : routeTitle
-        openLink(requireReply: false)
+        guard AppSettings.dashJoinWiFi else {
+            openLink(requireReply: false)
+            return
+        }
+        // Like the official app: ask iOS to switch to the dash Wi-Fi first.
+        connectGeneration += 1
+        let generation = connectGeneration
+        joiningWiFi = true
+        state = .connecting
+        message = "Joining the dash Wi-Fi…"
+        DashWiFi.join(ssid: AppSettings.dashSSID, password: AppSettings.dashPassword) { [weak self] outcome in
+            guard let self, generation == self.connectGeneration else { return }
+            self.log.add(outcome.logText)
+            // A fresh join needs a moment before the dash is reachable.
+            let wait: Double
+            if case .joined = outcome { wait = 3 } else { wait = 0 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                guard let self, generation == self.connectGeneration else { return }
+                self.joiningWiFi = false
+                self.openLink(requireReply: false)
+            }
+        }
+    }
+
+    /// While reconnecting: asks iOS to rejoin the dash Wi-Fi (the phone
+    /// often falls back to mobile data or another network when the bike is
+    /// switched off). Quiet if it is already joined.
+    private func rejoinWiFiIfEnabled() {
+        guard AppSettings.dashJoinWiFi, !AppSettings.dashSSID.isEmpty else { return }
+        DashWiFi.join(ssid: AppSettings.dashSSID, password: AppSettings.dashPassword) { [weak self] outcome in
+            if case .alreadyJoined = outcome { return }
+            self?.log.add(outcome.logText)
+        }
     }
 
     private func openLink(requireReply: Bool) {
@@ -110,6 +145,8 @@ final class DashController: ObservableObject {
     }
 
     func disconnect() {
+        connectGeneration += 1
+        joiningWiFi = false
         cancelReconnect()
         stopIconTest()
         stopVideo()
@@ -177,6 +214,7 @@ final class DashController: ObservableObject {
             if self.reconnectAttempts == 1 || self.reconnectAttempts % 10 == 0 {
                 self.log.add("Reconnect attempt \(self.reconnectAttempts)…")
             }
+            if self.reconnectAttempts == 1 || self.reconnectAttempts % 12 == 0 { self.rejoinWiFiIfEnabled() }
             self.openLink(requireReply: true)
         }
     }

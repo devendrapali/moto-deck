@@ -183,10 +183,6 @@ final class DashRenderer {
         ctx.fill(full)
 
         let vp = DashViewport(margin: d.safeInset)
-        if d.showGrid {
-            drawGrid(ctx, viewport: vp, margin: d.safeInset)
-            return
-        }
         if let code = d.iconTestCode {
             drawIconTest(code, vp: vp)
             return
@@ -198,6 +194,9 @@ final class DashRenderer {
         case .stats: drawStats(d, vp: vp, ctx: ctx)
         case .images: drawImage(d, vp: vp, ctx: ctx)
         }
+        // Drawn over the current screen (it used to replace it with black),
+        // so the margin can be judged against the real map and text.
+        if d.showGrid { drawGrid(ctx, viewport: vp, margin: d.safeInset) }
     }
 
     private func text(_ string: String, at point: CGPoint, size: CGFloat, weight: UIFont.Weight = .bold,
@@ -286,7 +285,7 @@ final class DashRenderer {
     private func mapView(_ d: DashFrameData, live: Bool) -> (heading: Double, zoom: Double) {
         lock.lock()
         defer { lock.unlock() }
-        let moving = d.course >= 0 && d.speedKmh > 4
+        let moving = d.course >= 0 && d.speedKmh >= 8
         var heading = viewHeading ?? (moving ? d.course : 0)
         var zoom = viewZoom ?? Self.targetZoom(speedKmh: d.speedKmh, nav: d.nav)
         guard live else { return (heading, zoom) }
@@ -631,7 +630,7 @@ final class DashRenderer {
 
     private func drawGrid(_ ctx: CGContext, viewport vp: DashViewport, margin: Double) {
         let w = Self.size.width, h = Self.size.height
-        ctx.setStrokeColor(UIColor(white: 0.35, alpha: 1).cgColor)
+        ctx.setStrokeColor(UIColor(white: 0.6, alpha: 0.45).cgColor)
         ctx.setLineWidth(1)
         var x: CGFloat = 0
         while x <= w { ctx.move(to: CGPoint(x: x, y: 0)); ctx.addLine(to: CGPoint(x: x, y: h)); x += 25 }
@@ -646,6 +645,9 @@ final class DashRenderer {
         ctx.setStrokeColor(UIColor.red.cgColor)
         ctx.stroke(DashViewport.bubble.insetBy(dx: 2, dy: 2))
 
+        ctx.setFillColor(UIColor(white: 0, alpha: 0.6).cgColor)
+        ctx.fill(CGRect(x: c.x - 150, y: 66, width: 300, height: 52))
+        ctx.fill(CGRect(x: 210, y: 196, width: 240, height: 24))
         text("Green circle = visible area", at: CGPoint(x: c.x, y: 70), size: 18, align: .center, width: 340)
         text("margin \(Int(margin)) px", at: CGPoint(x: c.x, y: 96), size: 15, weight: .medium,
              color: .lightGray, align: .center, width: 340)
