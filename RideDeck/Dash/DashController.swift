@@ -239,12 +239,13 @@ final class DashController: ObservableObject {
 
     // MARK: Turn-icon test
 
-    /// Sends maneuver codes 0x00, 0x01, … one after another (3 s each) and
-    /// shows the code on the dash, so a video tells us which icon is which.
-    func startIconTest(from code: Int = 0) {
+    /// Sends maneuver codes 0x00, 0x01, … one after another and shows the
+    /// code on the dash, so a video tells us which icon is which. Each code
+    /// is pushed to the dash at once, so 1.5 s per code is enough (~3 min).
+    func startIconTest(from code: Int = 0, secondsPerCode: Double = 1.5) {
         setIconTestCode(max(0, min(0x7F, code)))
         iconTestTimer?.invalidate()
-        iconTestTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+        iconTestTimer = Timer.scheduledTimer(withTimeInterval: max(0.5, secondsPerCode), repeats: true) { [weak self] _ in
             guard let self, let code = self.iconTestCode else { return }
             if code >= 0x7F { self.stopIconTest() } else { self.setIconTestCode(code + 1) }
         }
@@ -269,6 +270,7 @@ final class DashController: ObservableObject {
         iconTestCode = code
         mutate { $0.iconTestCode = code }
         if let code { log.add(String(format: "Turn icon test: code 0x%02X (%d)", code, code)) }
+        link?.pushNavNow()
     }
 
     // MARK: Video

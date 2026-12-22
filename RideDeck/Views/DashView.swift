@@ -23,6 +23,7 @@ struct DashView: View {
     @AppStorage(SettingsKey.dashMapTiles) private var mapTiles = true
     @AppStorage(SettingsKey.dashMapTheme) private var mapTheme = "auto"
     @State private var tileCacheText = ""
+    @State private var iconTestSeconds = 1.5
 
     @State private var preview: UIImage?
     @State private var captionFor: DashImage?
@@ -212,13 +213,17 @@ struct DashView: View {
                 }
                 .buttonStyle(.borderless)
             } else {
-                Button("Start turn icon test") { dash.startIconTest() }
+                Picker("Time per code", selection: $iconTestSeconds) {
+                    Text("1.5 s (about 3 min)").tag(1.5)
+                    Text("3 s (about 6 min)").tag(3.0)
+                }
+                Button("Start turn icon test") { dash.startIconTest(secondsPerCode: iconTestSeconds) }
                     .disabled(!dash.isConnected)
             }
         } header: {
             Text("Turn icon test")
         } footer: {
-            Text("The dash draws its own turn icon in the round bubble, chosen by a code number. Only one code is known so far, so the bubble shows the same icon for every turn. This test sends every code from 0x00 upwards, 3 seconds each, and shows the number on the dash. Film the dash for the whole test (about 6 minutes, or stop early) and share the video plus the connection log – then left, right, roundabout, U-turn and so on can be mapped. Tap Previous/Next to step by hand.")
+            Text("The dash draws its own turn icon in the round bubble, chosen by a code number. Only one code is known so far, so the bubble shows the same icon for every turn. This test sends every code from 0x00 to 0x7F and shows the number on the dash. Film the dash for the whole test (about 3 minutes at 1.5 s per code; pick 3 s if the bubble can't keep up) and share the video plus the connection log – then left, right, roundabout, U-turn and so on can be mapped. Tap Previous/Next to step by hand.")
         }
     }
 

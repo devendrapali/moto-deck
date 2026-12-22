@@ -241,6 +241,16 @@ final class DashLink {
                              maneuver: maneuver, totalMeters: remaining)
     }
 
+    /// Sends the nav packet and route card now instead of waiting for the
+    /// 1 Hz timer (turn icon test: the bubble changes with the code).
+    func pushNavNow() {
+        queue.async { [weak self] in
+            guard let self, self.running, self.projectionStarted else { return }
+            self.sendNavInfo()
+            self.send(self.liveCard(projectionOn: true))
+        }
+    }
+
     private func sendNavInfo() {
         let (maneuver, toTurn, remaining) = currentNav()
         send(K1G.activeNav(maneuver: maneuver, primaryMeters: toTurn, totalMeters: remaining))
