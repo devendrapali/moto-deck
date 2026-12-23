@@ -23,18 +23,16 @@ struct DashView: View {
     @AppStorage(SettingsKey.dashKmFormat) private var kmFormat = BubbleKmFormat.km.rawValue
     @AppStorage(SettingsKey.leftHandTraffic) private var leftHandTraffic = true
     @State private var tileCacheText = ""
-    @State private var iconTestSeconds = 1.5
 
     @State private var preview: UIImage?
     @State private var captionFor: DashImage?
     @State private var captionText = ""
-    @State private var selfTest: [String] = []
-    @State private var selfTestAlert = false
     private let previewTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         List {
             statusSection
+            testsSection
             displaySection
             imagesSection
 
@@ -85,10 +83,7 @@ struct DashView: View {
                 Text("The software encoder keeps the dash picture running with the phone locked in your pocket. The hardware encoder uses a little less battery but iOS pauses it when the screen locks. Lower the quality if the dash picture stutters. Map look \"Auto\" shows the light map from sunrise to sunset and the dark map at night, like the dash's own auto mode (the dash uses a light sensor the app can't read, so in tunnels or heavy cloud they may differ for a while). When navigation starts, map tiles along the route are downloaded – in Auto both looks (needs \"Map Tiles API\" on your Google key). Changes apply on the next connect.")
             }
 
-            distanceSection
-            clockSection
-            iconTestSection
-            troubleshootingSection
+            turnBubbleSection
         }
         .navigationTitle("Himalayan dash")
         .onAppear {
@@ -96,11 +91,6 @@ struct DashView: View {
             tileCacheText = MapTileStore.shared.cacheSizeText()
         }
         .onReceive(previewTimer) { _ in preview = dash.previewImage() }
-        .alert(selfTestTitle, isPresented: $selfTestAlert) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(selfTestMessage)
-        }
         .alert("Caption", isPresented: Binding(get: { captionFor != nil }, set: { if !$0 { captionFor = nil } })) {
             TextField("Caption", text: $captionText)
             Button("Save") { captionFor?.caption = captionText; captionFor = nil }
@@ -138,7 +128,6 @@ struct DashView: View {
             Picker("Screen", selection: $dash.screen) {
                 ForEach(DashScreen.allCases) { s in Label(s.title, systemImage: s.symbol).tag(s) }
             }
-            Toggle("Show alignment grid", isOn: $dash.showGrid)
             VStack(alignment: .leading, spacing: 6) {
                 if let preview {
                     Image(uiImage: preview)
@@ -148,16 +137,6 @@ struct DashView: View {
                 }
                 Text("Live preview of the 526×300 picture sent to the dash. The darkened parts are hidden by the round screen and the dash's own turn bubble. Use the joystick left/right to switch screens while riding.")
                     .font(.caption).foregroundStyle(.secondary)
-            }
-            VStack(alignment: .leading) {
-                Text("Safe-area margin: \(Int(safeInset)) px")
-                Slider(value: $safeInset, in: 0...60, step: 2)
-                Text("Turn on the alignment grid while connected: if the green circle is cut off on the dash, raise the margin; if there's room around it, lower it.")
-                    .font(.caption).foregroundStyle(.secondary)
-                if safeInset != AppSettings.defaultSafeInset {
-                    Button("Reset to \(Int(AppSettings.defaultSafeInset)) px") { safeInset = AppSettings.defaultSafeInset }
-                        .font(.footnote)
-                }
             }
         }
     }
@@ -196,99 +175,31 @@ struct DashView: View {
         }
     }
 
-    private var distanceSection: some View {
+    private var testsSection: some View {
         Section {
-            Picker("Format", selection: $kmFormat) {
+            NavigationLink {
+                DashTestsView()
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("Tests & logs", systemImage: "checklist")
+                    Text("Self-test, clock, alignment grid, distance format, turn icons, connection logs")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var turnBubbleSection: some View {
+        Section {
+            Picker("Distance format", selection: $kmFormat) {
                 ForEach(BubbleKmFormat.allCases) { Text($0.title).tag($0.rawValue) }
             }
-            if let step = dash.distanceTestStep, step < DashController.distanceTestSteps.count {
-                let test = DashController.distanceTestSteps[step]
-                LabeledContent("Testing", value: "\(test.format.letter), \(test.meters >= 1000 ? "1.7 km" : "650 m")")
-                Button("Stop test", role: .destructive) { dash.stopDistanceTest() }
-            } else {
-                Button("Start distance format test") { dash.startDistanceTest() }
-                    .disabled(!dash.isConnected)
-            }
-        } header: {
-            Text("Turn distance over 1 km")
-        } footer: {
-            Text("In plain metres the dash's turn bubble stops at 999 m. The test shows formats A to D on the dash, each with 1.7 km and then 650 m, 3 s each (about 25 s). Film the bubble, then pick the letter whose bubble read \"1.7 km\" and \"650 m\" correctly. Takes effect at once.")
-        }
-    }
-
-    private var clockSection: some View {
-        Section {
-            ForEach(K1G.ClockLayout.allCases) { layout in
-                Button("Send phone time – \(layout.title)") { dash.sendClockTest(layout) }
-                    .disabled(!dash.isConnected)
-            }
-        } header: {
-            Text("Dash clock test")
-        } footer: {
-            Text("Experimental. Sends this phone's time to the dash once. Tap Layout 1, look at the dash clock, then try Layout 2 if it is still wrong. Note which one showed the right time. If the clock goes wrong, set it again on the bike or with the Royal Enfield app.")
-        }
-    }
-
-    private var iconTestSection: some View {
-        Section {
             Toggle("Traffic drives on the left", isOn: $leftHandTraffic)
-            if let code = dash.iconTestCode {
-                LabeledContent(dash.iconTestName ?? "Sending code", value: String(format: "0x%02X (%d)", code, code))
-                HStack {
-                    Button("Previous") { dash.stepIconTest(-1) }
-                    Spacer()
-                    Button("Stop", role: .destructive) { dash.stopIconTest() }
-                    Spacer()
-                    Button("Next") { dash.stepIconTest(1) }
-                }
-                .buttonStyle(.borderless)
-            } else {
-                Picker("Time per code", selection: $iconTestSeconds) {
-                    Text("1.5 s (about 3 min)").tag(1.5)
-                    Text("3 s (about 6 min)").tag(3.0)
-                }
-                Button("Check chosen icons (about 50 s)") { dash.startIconCheck() }
-                    .disabled(!dash.isConnected)
-                Button("Start turn icon test") { dash.startIconTest(secondsPerCode: iconTestSeconds) }
-                    .disabled(!dash.isConnected)
-            }
         } header: {
-            Text("Turn icons")
+            Text("Turn bubble")
         } footer: {
-            Text("Moto Deck now sends the matching icon for each turn (read from your icon test video). \"Traffic drives on the left\" picks clockwise roundabout icons (Nepal, India, UK); turn it off where traffic keeps right. \"Check chosen icons\" shows 16 turns for 3 s each with the name on the dash – film it and tell me any that look wrong. The full icon test sends every code 0x00–0x7F (1.5 s each).")
+            Text("Format A shows \"1.7 km\" and \"650 m\" correctly on the Himalayan 450. \"Traffic drives on the left\" picks clockwise roundabout icons (Nepal, India, UK); turn it off where traffic keeps right. To test these on the dash, open Tests & logs.")
         }
-    }
-
-    private var troubleshootingSection: some View {
-        Section {
-            Button("Run protocol self-test") {
-                selfTest = dash.runSelfTest()
-                selfTestAlert = true
-            }
-            ForEach(Array(selfTest.enumerated()), id: \.offset) { _, line in
-                Label(line.replacingOccurrences(of: "PASS ", with: "").replacingOccurrences(of: "FAIL ", with: ""),
-                      systemImage: line.hasPrefix("PASS") ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                    .font(.footnote)
-                    .foregroundStyle(line.hasPrefix("PASS") ? .green : .red)
-            }
-            NavigationLink("Connection log") { DashLogView() }
-        } header: {
-            Text("Troubleshooting")
-        } footer: {
-            Text("The self-test checks the dash packets against the reference code without connecting. Every connection is saved as its own dated log – share the one from your ride.")
-        }
-    }
-
-    private var selfTestFailures: Int { selfTest.filter { !$0.hasPrefix("PASS") }.count }
-
-    private var selfTestTitle: String {
-        selfTestFailures == 0 ? "Self-test passed" : "Self-test: \(selfTestFailures) failed"
-    }
-
-    private var selfTestMessage: String {
-        selfTestFailures == 0
-            ? "All \(selfTest.count) checks passed. The results are listed under the button and in the connection log."
-            : "Some checks failed – see the list under the button, and share the connection log."
     }
 }
 
