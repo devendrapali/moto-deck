@@ -15,6 +15,27 @@ Moto Deck is a free, open-source iPhone app (iOS 17+) for motorcyclists. On a Ro
 
 ---
 
+## Screenshots
+
+<table>
+<tr>
+<td><img src="screenshots/01-home.jpg" width="200" alt="Home screen"></td>
+<td><img src="screenshots/02-planner.jpg" width="200" alt="Route planner with Google Maps"></td>
+<td><img src="screenshots/04-dash.jpg" width="200" alt="Dash screen"></td>
+<td><img src="screenshots/05-garage.jpg" width="200" alt="Garage and service reminders"></td>
+</tr>
+<tr>
+<td><img src="screenshots/06-spending.jpg" width="200" alt="Fuel and spending"></td>
+<td><img src="screenshots/08-rideCard.jpg" width="200" alt="Shareable ride card"></td>
+<td><img src="screenshots/10-wallet.jpg" width="200" alt="Document wallet"></td>
+<td><img src="screenshots/11-sos.jpg" width="200" alt="Emergency SOS"></td>
+</tr>
+</table>
+
+<sub>Screenshots from the app's demo mode with made-up data.</sub>
+
+---
+
 ## Contents
 
 1. [Why Moto Deck](#why-moto-deck)
