@@ -79,20 +79,31 @@ enum K1G {
     static let ackS2 = "0016000200000000020100054B314720000680000109"
     static let ackJ2 = "0016000200000000020100054B314720000680000122"
 
-    /// nil = hostname announce.
+    /// One packet of the connect burst.
+    enum BurstItem {
+        case hex(String)
+        case hostname      // hostname announce
+        case phoneTime     // `06 06` with the phone's time (see `phoneTimePacket`)
+    }
+
     /// better-dash also sends "…080a020008aa55000000000000" here. That `0A 02`
     /// packet sets the dash clock, and with its zero bytes it reset the bike's
     /// clock to 00:00 on every connect (seen on the bike 2026-12-18), so
-    /// RideDeck leaves it out and the dash keeps its own time.
-    static let initialBurst: [String?] = [
-        "0016000200000000020100054b314720000804000101",
-        nil,
-        "0018000200000000020100054b31472002060600030e3334",
-        "0016000200000000020100054b314720030557000155",
-        "0016000200000000020100054b3147200405560001aa",
-        "0016000200000000020100054b3147200506050001aa",
-        "0016000200000000020100054b3147200605170001aa",
-        "0044000a00000000020100054b3147200906080001ff060300015506040001a2060f0001aa0601000101054c000113052d00020000051b0001190521000132054d000132",
+    /// RideDeck leaves it out.
+    /// better-dash's third packet was "…02060600030e3334": `06 06` = hour,
+    /// minute, second of the capture (14:51:52). The dash took it as its
+    /// clock – that is why it showed 02:51–02:55 after every connect
+    /// (2026-12-23: right before connecting, wrong after). We send the
+    /// phone's time there instead.
+    static let initialBurst: [BurstItem] = [
+        .hex("0016000200000000020100054b314720000804000101"),
+        .hostname,
+        .phoneTime,
+        .hex("0016000200000000020100054b314720030557000155"),
+        .hex("0016000200000000020100054b3147200405560001aa"),
+        .hex("0016000200000000020100054b3147200506050001aa"),
+        .hex("0016000200000000020100054b3147200605170001aa"),
+        .hex("0044000a00000000020100054b3147200906080001ff060300015506040001a2060f0001aa0601000101054c000113052d00020000051b0001190521000132054d000132"),
     ]
 
     static let routeCardPrefix = "007E001100000000020100054B314720"
@@ -153,6 +164,21 @@ enum K1G {
     }
 
     // MARK: Packet builders
+
+    /// `06 06` = the phone's local time of day: hour (0–23), minute,
+    /// second, one byte each. better-dash's capture carried 0E 33 34
+    /// (14:51:52), which the dash showed as 02:51 and kept running from.
+    static func phoneTimePacket(_ date: Date, calendar: Calendar = .current) -> [UInt8] {
+        let c = calendar.dateComponents([.hour, .minute, .second], from: date)
+        let h = UInt8(max(0, min(23, c.hour ?? 0)))
+        let m = UInt8(max(0, min(59, c.minute ?? 0)))
+        let sec = UInt8(max(0, min(59, c.second ?? 0)))
+        var b = bytes("0018000200000000020100054B314720")
+        b.append(0x00)                                  // seq (patched on send)
+        b += [0x06, 0x06, 0x00, 0x03, h, m, sec]
+        setLength(&b)
+        return b
+    }
 
     /// Dash clock layouts to try with `clockPacket`. The `0A 02` packet
     /// sets the dash clock (better-dash's all-zero one set it to 00:00), but
@@ -467,6 +493,8 @@ enum K1G {
                   "001D000200000000020100054B314720000A020008AA550E2505170C1A"),
             check("clock 14:37 layout 2", clockPacket(Date(timeIntervalSince1970: 1_798_036_625), layout: .bcd, calendar: utcCalendar),
                   "001D000200000000020100054B314720000A020008AA55143705231226"),
+            check("phone time = capture 14:51:52", patchSeq(phoneTimePacket(Date(timeIntervalSince1970: 14 * 3600 + 51 * 60 + 52), calendar: utcCalendar), seq: 2),
+                  "0018000200000000020100054B31472002060600030E3334"),
             check("hostname", hostnameAnnounce("iPhone"),
                   "001C000200000000020100054B31472001060B00076950686F6E6500"),
             check("nav info", activeNav(maneuver: 0x0B, primaryMeters: 350, totalMeters: 12_300),

@@ -319,6 +319,11 @@ final class DashController: ObservableObject {
 
     // MARK: Clock test
 
+    /// Sends the phone's time of day (`06 06`) again.
+    func sendPhoneTime() {
+        link?.sendPhoneTime()
+    }
+
     /// Sends the phone's time to the dash in one of the guessed layouts.
     func sendClockTest(_ layout: K1G.ClockLayout) {
         link?.sendClock(layout: layout)

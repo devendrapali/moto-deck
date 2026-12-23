@@ -158,15 +158,20 @@ final class DashLink {
         rxThread = thread
 
         onStateChange?(.authenticating, nil)
-        for packet in K1G.initialBurst {
-            if let packet {
+        for item in K1G.initialBurst {
+            switch item {
+            case .hex(let packet):
                 var b = K1G.bytes(packet)
                 if b.count > 1 && b[0] == 0x00 && b[1] == 0x44, let i = find(b, [0x06, 0x10, 0x00, 0x01]), i + 4 < b.count {
                     b[i + 4] = 41   // 1 °C + 40, same as the heartbeat
                 }
                 send(b)
-            } else {
+            case .hostname:
                 send(K1G.hostnameAnnounce(config.hostname))
+            case .phoneTime:
+                let packet = K1G.phoneTimePacket(Date())
+                send(packet)
+                log.add("Sent phone time \(K1G.hex(Array(packet.suffix(3))))")
             }
             Thread.sleep(forTimeInterval: 0.02)
         }
@@ -252,6 +257,17 @@ final class DashLink {
             guard let self, self.running, self.projectionStarted else { return }
             self.sendNavInfo()
             self.send(self.liveCard(projectionOn: true))
+        }
+    }
+
+    /// Sends `06 06` (time of day) again now, e.g. after the phone's
+    /// clock changed or to test without reconnecting.
+    func sendPhoneTime() {
+        queue.async { [weak self] in
+            guard let self, self.running else { return }
+            let packet = K1G.phoneTimePacket(Date())
+            self.send(packet)
+            self.log.add("Sent phone time \(K1G.hex(Array(packet.suffix(3)))) (button)")
         }
     }
 

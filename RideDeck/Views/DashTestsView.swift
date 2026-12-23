@@ -83,19 +83,21 @@ struct DashTestsView: View {
     private var clockSection: some View {
         Section {
             TestInfo(
-                what: "Experimental. Sends this phone's time to the dash once, in one of two guessed formats. Nothing is sent until you tap.",
+                what: "Moto Deck now sends this phone's time to the dash every time it connects (the old copied packet set the clock to 02:51). The button sends it again without reconnecting.",
                 steps: [
                     "Before connecting, note the time on the dash clock.",
-                    "Connect, and note whether the clock changed.",
-                    "Tap Layout 1 and look at the dash clock.",
-                    "Still wrong? Tap Layout 2.",
-                    "Tell me which one showed the right time (or neither).",
-                    "If the clock ends up wrong, set it on the bike or with the Royal Enfield app.",
+                    "Connect, and check the dash clock still shows the right time.",
+                    "Wrong? Tap \"Send phone time\" and look again.",
+                    "Tell me what the clock showed.",
                 ],
                 needsDash: true)
-            ForEach(K1G.ClockLayout.allCases) { layout in
-                Button("Send phone time – \(layout.title)") { dash.sendClockTest(layout) }
-                    .disabled(!dash.isConnected)
+            Button("Send phone time") { dash.sendPhoneTime() }
+                .disabled(!dash.isConnected)
+            DisclosureGroup("Older guesses (0A 02 – did nothing)") {
+                ForEach(K1G.ClockLayout.allCases) { layout in
+                    Button("Send phone time – \(layout.title)") { dash.sendClockTest(layout) }
+                        .disabled(!dash.isConnected)
+                }
             }
         } header: {
             Text("2. Dash clock")
