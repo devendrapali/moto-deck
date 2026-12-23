@@ -569,10 +569,13 @@ struct RoutePlannerView: View {
         previewTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 700_000_000)
             guard !Task.isCancelled else { return }
-            guard let origin = LocationService.shared.lastLocation?.coordinate else {
-                previewError = "Waiting for GPS to plan the route…"
+            guard let origin = await waitForPosition() else {
+                guard !Task.isCancelled else { return }
+                previewError = "No GPS position yet – go outside or check Location in iPhone Settings, then tap the destination again."
                 return
             }
+            guard !Task.isCancelled else { return }
+            previewError = nil
             routing = true
             do {
                 let route = try await RoutesAPI.computeRoute(from: origin, stops: queries)
@@ -587,6 +590,23 @@ struct RoutePlannerView: View {
                 previewError = error.localizedDescription
             }
         }
+    }
+
+    /// The rider's position for the route start. A single location request can
+    /// fail or come late (seen 2026-12-23: the map showed the blue dot while the
+    /// planner gave up), so keep asking for up to 30 s and plan as soon as a fix arrives.
+    @MainActor
+    private func waitForPosition() async -> CLLocationCoordinate2D? {
+        let location = LocationService.shared
+        if let c = location.lastLocation?.coordinate { return c }
+        previewError = "Waiting for GPS to plan the route…"
+        for tick in 0..<60 {
+            if tick % 10 == 0 { location.requestOneShot() }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if Task.isCancelled { return nil }
+            if let c = location.lastLocation?.coordinate { return c }
+        }
+        return nil
     }
 
     /// Stops typed as addresses (planned trips) get their pin where the
