@@ -23,6 +23,13 @@ final class NavigationEngine: ObservableObject {
     @Published private(set) var isRouting = false
     @Published var lastError: String?
 
+    /// Demo mode only (screenshots): shows a route and a next turn without GPS.
+    func demoShow(route: PlannedRoute, snapshot: NavSnapshot) {
+        guard Demo.isActive else { return }
+        self.route = route
+        self.snapshot = snapshot
+    }
+
     let voice = VoiceGuide()
     var onRouteChanged: ((PlannedRoute?) -> Void)?
 

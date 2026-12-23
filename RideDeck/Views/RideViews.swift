@@ -6,9 +6,10 @@ import CoreLocation
 struct RideTabView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var recorder: RideRecorder
+    @State private var demoPath = DemoScreen.path(forTab: 1)
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $demoPath) {
             Group {
                 if recorder.isRecording {
                     LiveRideView()
@@ -22,6 +23,7 @@ struct RideTabView: View {
                     NavigationLink { RideHistoryView() } label: { Image(systemName: "clock.arrow.circlepath") }
                 }
             }
+            .demoDestinations()
         }
     }
 }
@@ -392,6 +394,9 @@ struct RideDetailView: View {
             let points: [TrackPoint] = ride.track
             track = points
             profile = ElevationProfile.make(points)
+            if Demo.screen == .rideCard && card == nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { makeCard() }
+            }
         }
     }
 

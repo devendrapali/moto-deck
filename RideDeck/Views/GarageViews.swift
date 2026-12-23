@@ -5,6 +5,7 @@ import UIKit
 struct GarageView: View {
     @Query private var bikes: [Bike]
     @Query private var maintenance: [MaintenanceItem]
+    @State private var demoPath = DemoScreen.path(forTab: 2)
 
     private var odo: Double { bikes.first?.odometerKm ?? 0 }
     private var sorted: [MaintenanceItem] {
@@ -12,7 +13,7 @@ struct GarageView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $demoPath) {
             List {
                 if let bike = bikes.first {
                     Section {
@@ -53,6 +54,7 @@ struct GarageView: View {
                 }
             }
             .navigationTitle("Garage")
+            .demoDestinations()
         }
     }
 }

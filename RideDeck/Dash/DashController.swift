@@ -65,6 +65,16 @@ final class DashController: ObservableObject {
         }
     }
 
+    /// Demo mode only (screenshots): looks connected; nothing is sent.
+    func demoConnected() {
+        guard Demo.isActive else { return }
+        state = .connected
+        message = nil
+        videoStatus = "Streaming (software encoder)"
+        framesSent = 18_342
+        screen = .navigation
+    }
+
     var isActive: Bool { state != .idle && state != .failed }
     var isConnected: Bool { state == .connected }
 

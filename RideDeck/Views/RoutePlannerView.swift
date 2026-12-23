@@ -63,6 +63,11 @@ struct RoutePlannerView: View {
         }
         .onAppear {
             hasKey = MapsSDK.configureIfPossible()
+            if Demo.screen == .planner && stops.isEmpty {
+                stops = Demo.plannerStops        // screenshots: a ready route, no Google request
+                preview = Demo.plannedRoute
+                return
+            }
             LocationService.shared.requestOneShot()
             takeSharedPlace()
         }

@@ -35,6 +35,17 @@ final class RideRecorder: ObservableObject {
         movingSeconds > 0 ? distanceMeters / movingSeconds * 3.6 : 0
     }
 
+    /// Demo mode only (screenshots): shows a ride in progress without GPS.
+    func demoShow(start: Date, distanceMeters: Double, speedKmh: Double, maxSpeedKmh: Double, movingSeconds: Double) {
+        guard Demo.isActive else { return }
+        isRecording = true
+        startDate = start
+        self.distanceMeters = distanceMeters
+        currentSpeedKmh = speedKmh
+        self.maxSpeedKmh = maxSpeedKmh
+        self.movingSeconds = movingSeconds
+    }
+
     func start() {
         guard !isRecording else { return }
         reset()

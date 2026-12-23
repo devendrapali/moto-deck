@@ -12,6 +12,7 @@ enum MapsSDK {
     @discardableResult
     static func configureIfPossible() -> Bool {
         if configured { return true }
+        if Demo.isActive { configured = true; return true }   // still pictures stand in for the map
         let key = AppSettings.googleApiKey
         guard !key.isEmpty else { return false }
         configured = GMSServices.provideAPIKey(key)
@@ -79,7 +80,8 @@ struct GoogleMapView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeUIView(context: Context) -> GMSMapView {
+    func makeUIView(context: Context) -> UIView {
+        if Demo.isActive { return Demo.mapView(closeUp: stops.isEmpty && onTap == nil) }
         let options = GMSMapViewOptions()
         let start = LocationService.shared.lastLocation?.coordinate
             ?? CLLocationCoordinate2D(latitude: 27.7172, longitude: 85.3240)   // Kathmandu
@@ -95,7 +97,8 @@ struct GoogleMapView: UIViewRepresentable {
         return map
     }
 
-    func updateUIView(_ map: GMSMapView, context: Context) {
+    func updateUIView(_ view: UIView, context: Context) {
+        guard let map = view as? GMSMapView else { return }
         context.coordinator.parent = self
         context.coordinator.sync(map)
     }
@@ -262,7 +265,8 @@ struct RideTrackMapView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> GMSMapView {
+    func makeUIView(context: Context) -> UIView {
+        if Demo.isActive { return Demo.mapView(closeUp: false) }
         let options = GMSMapViewOptions()
         let first = track.first ?? CLLocationCoordinate2D(latitude: 27.7172, longitude: 85.3240)
         options.camera = GMSCameraPosition(target: first, zoom: 13)
@@ -287,7 +291,8 @@ struct RideTrackMapView: UIViewRepresentable {
         return map
     }
 
-    func updateUIView(_ map: GMSMapView, context: Context) {
+    func updateUIView(_ view: UIView, context: Context) {
+        guard let map = view as? GMSMapView else { return }
         context.coordinator.fitIfNeeded(map)
     }
 

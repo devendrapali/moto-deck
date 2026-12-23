@@ -6,6 +6,7 @@ struct RideDeckApp: App {
     @StateObject private var model = AppModel()
 
     init() {
+        Demo.prepareDefaults()
         MapsSDK.configureIfPossible()
     }
 
@@ -21,7 +22,8 @@ struct RideDeckApp: App {
                 .preferredColorScheme(.dark)
                 .tint(.orange)
         }
-        .modelContainer(for: AppSchema.models)
+        // Demo mode (screenshots) keeps its invented data in memory only.
+        .modelContainer(for: AppSchema.models, inMemory: Demo.isActive)
     }
 }
 
@@ -75,6 +77,12 @@ struct RootView: View {
     }
 
     private func bootstrap() {
+        if Demo.isActive {
+            if bikes.isEmpty { Demo.seed(context) }
+            if let screen = Demo.screen { model.selectedTab = screen.tab }
+            Demo.applyLiveState(model)
+            return
+        }
         let versionKey = "maintenanceSuggestionsVersion"
         if bikes.isEmpty {
             context.insert(Bike())
@@ -110,9 +118,10 @@ struct RootView: View {
 
 struct MoreView: View {
     @AppStorage(SettingsKey.hasDash) private var hasDash = true
+    @State private var demoPath = DemoScreen.path(forTab: 4)
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $demoPath) {
             List {
                 Section {
                     if hasDash {
@@ -154,6 +163,7 @@ struct MoreView: View {
                 }
             }
             .navigationTitle("More")
+            .demoDestinations()
         }
     }
 }

@@ -7,9 +7,10 @@ struct TripsView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Trip.plannedDate) private var trips: [Trip]
     @State private var creating = false
+    @State private var demoPath = DemoScreen.path(forTab: 3)
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $demoPath) {
             List {
                 ForEach(trips) { trip in
                     NavigationLink { TripDetailView(trip: trip) } label: {
@@ -32,6 +33,7 @@ struct TripsView: View {
                 }
             }
             .navigationTitle("Trips")
+            .demoDestinations()
             .toolbar { Button { creating = true } label: { Image(systemName: "plus") } }
             .sheet(isPresented: $creating) {
                 NavigationStack { TripEditView(trip: Trip(), isNew: true) }
