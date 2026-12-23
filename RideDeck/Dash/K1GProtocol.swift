@@ -154,6 +154,37 @@ enum K1G {
 
     // MARK: Packet builders
 
+    /// Dash clock layouts to try with `clockPacket`. The `0A 02` packet
+    /// sets the dash clock (better-dash's all-zero one set it to 00:00), but
+    /// how a real time is written is unknown: "AA 55" then six bytes,
+    /// guessed as hour, minute, second, day, month, year (2 digits).
+    enum ClockLayout: String, CaseIterable, Identifiable {
+        case binary, bcd
+        var id: String { rawValue }
+        var title: String { self == .binary ? "Layout 1 (plain numbers)" : "Layout 2 (BCD)" }
+    }
+
+    /// `0A 02` with the given local time. Only sent when the rider taps a
+    /// clock test button (never on connect).
+    static func clockPacket(_ date: Date, layout: ClockLayout, calendar: Calendar = .current) -> [UInt8] {
+        let c = calendar.dateComponents([.hour, .minute, .second, .day, .month, .year], from: date)
+        let fields: [Int] = [c.hour ?? 0, c.minute ?? 0, c.second ?? 0, c.day ?? 1, c.month ?? 1, (c.year ?? 2000) % 100]
+        let encoded: [UInt8] = fields.map { clockByte($0, layout: layout) }
+        var b = bytes("001D000200000000020100054B314720")
+        b.append(0x00)                                  // seq (patched on send)
+        b += [0x0A, 0x02, 0x00, 0x08, 0xAA, 0x55]
+        b += encoded
+        setLength(&b)
+        return b
+    }
+
+    private static func clockByte(_ value: Int, layout: ClockLayout) -> UInt8 {
+        let v = max(0, min(99, value))
+        if layout == .bcd { return UInt8((v / 10) << 4 | (v % 10)) }
+        return UInt8(v)
+    }
+
+
     static func hostnameAnnounce(_ name: String) -> [UInt8] {
         let raw = Array(name.utf8.prefix(200))
         var b = bytes("0021000200000000020100054b314720")
@@ -171,11 +202,11 @@ enum K1G {
     /// card (resent every second) fights the 1 Hz nav packet – the dash
     /// then shows "7.9 km" for ever and its turn bubble flickers.
     ///
-    /// The dash also sets its clock from this card: clock = arrival time
-    /// (0508, "HHMM") minus remaining time (050B, "HHMMSS"). The captured
-    /// 03:03 − 00:10:00 is the 02:53 the bike showed on 2026-12-18 and
-    /// 12-21. Pass `now` (and the remaining seconds, if navigating) so the
-    /// two fields give the real local time.
+    /// It also carries the arrival time (0508, "HHMM") and remaining time
+    /// (050B, "HHMMSS"). We once thought the dash clock was their
+    /// difference (captured 03:03 − 00:10:00 = 02:53), but with live values
+    /// the bike still showed 02:52→02:53 at 9:00 (2026-12-23), so the clock
+    /// comes from elsewhere. Live values are still sent: they are correct.
     static func routeCard(title: String, projectionOn: Bool,
                           maneuver: UInt8? = nil, totalMeters: Double? = nil,
                           primaryMeters: Double? = nil, kmFormat: BubbleKmFormat = .metres,
@@ -432,6 +463,10 @@ enum K1G {
             check("route card km unit", routeCard(title: "Kathmandu", projectionOn: true, maneuver: 0x0B, totalMeters: 5_600,
                                                   primaryMeters: 1_700, kmFormat: .km),
                   "0074001100000000020100054B314720000501000A4B6174686D616E647500050200010B050300013405050002000A05060001100507000130050800043033303305540001300509000200380546000110050A000155050C000104050B000630303130303005550001200605000155060D0001AA"),
+            check("clock 14:37 layout 1", clockPacket(Date(timeIntervalSince1970: 1_798_036_625), layout: .binary, calendar: utcCalendar),
+                  "001D000200000000020100054B314720000A020008AA550E2505170C1A"),
+            check("clock 14:37 layout 2", clockPacket(Date(timeIntervalSince1970: 1_798_036_625), layout: .bcd, calendar: utcCalendar),
+                  "001D000200000000020100054B314720000A020008AA55143705231226"),
             check("hostname", hostnameAnnounce("iPhone"),
                   "001C000200000000020100054B31472001060B00076950686F6E6500"),
             check("nav info", activeNav(maneuver: 0x0B, primaryMeters: 350, totalMeters: 12_300),

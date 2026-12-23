@@ -86,6 +86,7 @@ struct DashView: View {
             }
 
             distanceSection
+            clockSection
             iconTestSection
             troubleshootingSection
         }
@@ -212,6 +213,19 @@ struct DashView: View {
             Text("Turn distance over 1 km")
         } footer: {
             Text("In plain metres the dash's turn bubble stops at 999 m. The test shows formats A to D on the dash, each with 1.7 km and then 650 m, 3 s each (about 25 s). Film the bubble, then pick the letter whose bubble read \"1.7 km\" and \"650 m\" correctly. Takes effect at once.")
+        }
+    }
+
+    private var clockSection: some View {
+        Section {
+            ForEach(K1G.ClockLayout.allCases) { layout in
+                Button("Send phone time – \(layout.title)") { dash.sendClockTest(layout) }
+                    .disabled(!dash.isConnected)
+            }
+        } header: {
+            Text("Dash clock test")
+        } footer: {
+            Text("Experimental. Sends this phone's time to the dash once. Tap Layout 1, look at the dash clock, then try Layout 2 if it is still wrong. Note which one showed the right time. If the clock goes wrong, set it again on the bike or with the Royal Enfield app.")
         }
     }
 

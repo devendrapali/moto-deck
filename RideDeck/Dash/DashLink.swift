@@ -255,6 +255,16 @@ final class DashLink {
         }
     }
 
+    /// Clock test: sends `0A 02` once with the phone's local time.
+    func sendClock(layout: K1G.ClockLayout) {
+        queue.async { [weak self] in
+            guard let self, self.running else { return }
+            let packet = K1G.clockPacket(Date(), layout: layout)
+            self.send(packet)
+            self.log.add("Clock test: \(layout.title) sent \(K1G.hex(packet))")
+        }
+    }
+
     private func sendNavInfo() {
         let nav = currentNav()
         send(K1G.activeNav(maneuver: nav.maneuver, primaryMeters: nav.toTurn, totalMeters: nav.remaining,

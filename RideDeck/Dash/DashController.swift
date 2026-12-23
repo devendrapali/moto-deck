@@ -307,6 +307,13 @@ final class DashController: ObservableObject {
         link?.pushNavNow()
     }
 
+    // MARK: Clock test
+
+    /// Sends the phone's time to the dash in one of the guessed layouts.
+    func sendClockTest(_ layout: K1G.ClockLayout) {
+        link?.sendClock(layout: layout)
+    }
+
     // MARK: Distance format test
 
     /// Each km format at 1.7 km, then at 650 m (to see that short
