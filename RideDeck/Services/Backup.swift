@@ -221,6 +221,7 @@ enum Backup {
         SettingsKey.dashMapTiles, SettingsKey.dashMapTheme, SettingsKey.dashTiles,
         SettingsKey.dashPassword, SettingsKey.dashJoinWiFi, SettingsKey.dashKmFormat,
         SettingsKey.leftHandTraffic,
+        SettingsKey.dashLostAlert,
         "plannerMapStyle", "plannerTraffic", "maintenanceSuggestionsVersion", "acceptedTermsVersion",
     ]
 

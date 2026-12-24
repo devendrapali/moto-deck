@@ -139,11 +139,25 @@ final class DashLink {
         // Automatic reconnects stay quiet until the dash answers (a parked bike can take many tries).
         if !config.requireReply {
             log.add("Connecting to dash \(config.dashIP) (mode: \(config.mode), SSID: '\(config.ssid)')")
+            log.add(DashNetInfo.wifiSummary(dashIP: config.dashIP))
         }
 
-        guard let rxSock = UDPSocket(port: listenPort, broadcast: true),
-              let txSock = UDPSocket(port: controlPort, broadcast: useBroadcast) else {
-            log.add("ERROR: could not open UDP ports 2000/2002 (errno \(errno))")
+        // Right after returning from another app (e.g. iPhone Settings → Wi-Fi)
+        // or a quick second Connect, iOS can refuse the ports for a moment.
+        var sockets: (UDPSocket, UDPSocket)?
+        for attempt in 1...3 where running {
+            if let rx = UDPSocket(port: listenPort, broadcast: true),
+               let txS = UDPSocket(port: controlPort, broadcast: useBroadcast) {
+                sockets = (rx, txS)
+                break
+            }
+            let err = UDPSocket.lastError
+            log.add("Could not open UDP ports 2000/2002 (\(err.step), errno \(err.code)) – try \(attempt) of 3")
+            if attempt < 3 { Thread.sleep(forTimeInterval: 1) }
+        }
+        guard running else { return }
+        guard let (rxSock, txSock) = sockets else {
+            log.add("ERROR: could not open UDP ports 2000/2002")
             fail("Couldn't open network ports. Is the phone on the dash Wi-Fi?")
             return
         }
@@ -186,6 +200,7 @@ final class DashLink {
             // 2026-12-22). DashController keeps retrying quietly.
             if !config.requireReply {
                 log.add("No answer from the dash in 8 s – is the bike on and the phone on its Wi-Fi? Retrying every 5 s.")
+                log.add(DashNetInfo.wifiSummary(dashIP: config.dashIP))
             }
             stopTimersAndSocket()
             fail(Self.noAnswer)
@@ -304,6 +319,7 @@ final class DashLink {
         lock.unlock()
         guard heardBefore, silent > 10, !already else { return }
         log.add(String(format: "Dash silent for %.0f s – bike off or out of Wi-Fi range. Stopping this connection.", silent))
+        log.add(DashNetInfo.wifiSummary(dashIP: config.dashIP))
         stopTimersAndSocket()
         onStateChange?(.lost, "Dash not responding – bike off or Wi-Fi lost")
     }
@@ -374,6 +390,7 @@ final class DashLink {
         case 51: return " – network unreachable"
         case 64: return " – dash is off"
         case 65: return " – no route to dash"
+        case 9: return " – socket was closed"
         default: return ""
         }
     }
@@ -410,6 +427,11 @@ final class DashLink {
 
     private func handle(_ seg: DashSegment) {
         let hex = seg.hex
+        if seg.type == 0x01 && seg.sub == 0x01 && hex.count == 16 && hex.hasPrefix("010100054B3147"),
+           let value = UInt8(String(hex.suffix(2)), radix: 16) {
+            noteDashCounter(value)
+            return
+        }
         if seg.type == 0x07 {
             handleAuth(seg)
             return
@@ -440,6 +462,50 @@ final class DashLink {
             sendHex(reply)
             return
         }
+    }
+
+    // MARK: Dash restart detection
+
+    /// The dash's 01.01 packet ends in a counter that goes up by one every
+    /// second (8 bits, wraps every 256 s). A jump means the dash restarted
+    /// (bike switched off and on, or a dash reboot). Shared across links so
+    /// a restart between two connections shows up too.
+    private static let counterLock = NSLock()
+    private static var lastCounter: (value: UInt8, time: Date)?
+    private var sawCounter = false
+
+    private func noteDashCounter(_ value: UInt8) {
+        let now = Date()
+        Self.counterLock.lock()
+        let previous = Self.lastCounter
+        Self.lastCounter = (value, now)
+        Self.counterLock.unlock()
+
+        let firstInLink = !sawCounter
+        sawCounter = true
+        if firstInLink {
+            log.add("Dash heartbeat counter \(value) (counts seconds since the dash started, wraps every 256 s)")
+        }
+        guard let previous else { return }
+        let elapsed: Double = now.timeIntervalSince(previous.time)
+        // After ~3 minutes the 8-bit counter may have wrapped: can't tell.
+        guard elapsed >= 0 && elapsed < 180 else { return }
+        let delta = Self.counterJump(previous: previous.value, now: value, elapsed: elapsed)
+        if delta > 4 {
+            log.add("Dash restarted: heartbeat counter \(value), expected about \(Self.expectedCounter(previous.value, elapsed)) – the bike was switched off and on, or the dash rebooted")
+        }
+    }
+
+    private static func expectedCounter(_ previous: UInt8, _ elapsed: Double) -> Int {
+        let steps: Int = Int(elapsed.rounded())
+        return (Int(previous) + steps) & 0xFF
+    }
+
+    /// Distance between the counter seen and the one expected, on the 0–255 circle.
+    private static func counterJump(previous: UInt8, now: UInt8, elapsed: Double) -> Int {
+        let expected: Int = expectedCounter(previous, elapsed)
+        let diff: Int = abs(Int(now) - expected)
+        return min(diff, 256 - diff)
     }
 
     private func handleAuth(_ seg: DashSegment) {

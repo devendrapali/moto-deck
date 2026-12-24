@@ -22,6 +22,7 @@ struct DashView: View {
     @AppStorage(SettingsKey.dashMapTheme) private var mapTheme = "auto"
     @AppStorage(SettingsKey.dashKmFormat) private var kmFormat = BubbleKmFormat.km.rawValue
     @AppStorage(SettingsKey.leftHandTraffic) private var leftHandTraffic = true
+    @AppStorage(SettingsKey.dashLostAlert) private var dashLostAlert = true
     @State private var tileCacheText = ""
 
     @State private var preview: UIImage?
@@ -50,10 +51,11 @@ struct DashView: View {
                 Stepper("Frame rate: \(fps) fps", value: $fps, in: 2...12)
                 TextField("Name shown on dash", text: $hostname)
                 Toggle("Answer extra dash commands", isOn: $replyCommands)
+                Toggle("Alert me when the dash drops", isOn: $dashLostAlert)
             } header: {
                 Text("Connection settings")
             } footer: {
-                Text("The Wi-Fi name must match exactly – it is part of the pairing handshake. Tip: in iPhone Settings → Wi-Fi, turn Auto-Join off for public hotspots along your route so the phone stays on the dash Wi-Fi. If the bike is switched off or the phone loses the dash Wi-Fi, Moto Deck notices within about 10 seconds and reconnects by itself for up to 20 minutes. 4 fps is what the official app uses; drop back to 4 if the dash flickers. Try \"Answer extra dash commands\" if your firmware won't stay connected.")
+                Text("The Wi-Fi name must match exactly – it is part of the pairing handshake. Tip: in iPhone Settings → Wi-Fi, turn Auto-Join off for public hotspots along your route so the phone stays on the dash Wi-Fi. If the bike is switched off or the phone loses the dash Wi-Fi, Moto Deck notices within about 10 seconds and reconnects by itself for up to 20 minutes. 4 fps is what the official app uses; drop back to 4 if the dash flickers. Try \"Answer extra dash commands\" if your firmware won't stay connected. \"Alert me when the dash drops\" sends a lock-screen notification if the dash stays lost for 30 seconds while you are navigating and moving, so you can fix the Wi-Fi at the next stop (needs notifications allowed).")
             }
 
             Section {

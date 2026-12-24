@@ -52,6 +52,13 @@ enum NotificationService {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
     }
 
+    /// Takes notifications off the lock screen / Notification Centre, pending ones too.
+    static func remove(ids: [String]) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
+
     // MARK: Documents
 
     static func scheduleDocument(_ doc: DocumentItem) {

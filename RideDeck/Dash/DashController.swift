@@ -57,6 +57,12 @@ final class DashController: ObservableObject {
     private var lastLoggedTurn = ""
 
     private let log = DashLog.shared
+    private let wifiWatcher = DashWiFiWatcher()
+
+    // "Dash lost" lock-screen alert (navigating, moving, lost for 30 s).
+    private static let lostAlertID = "dash-lost"
+    private var lostGeneration = 0
+    private var lostAlertSent = false
 
     init() {
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
@@ -81,7 +87,16 @@ final class DashController: ObservableObject {
     // MARK: Connect / disconnect
 
     func connect(routeTitle: String) {
-        guard link == nil, !joiningWiFi else { return }
+        guard !joiningWiFi else { return }
+        if link != nil {
+            // Connect tapped while a quiet reconnect attempt is running (e.g.
+            // after rejoining the dash Wi-Fi in iPhone Settings): start over
+            // instead of ignoring the tap.
+            guard reconnecting else { return }
+            log.add("Connect tapped while reconnecting – starting a fresh connection")
+            link?.stop()
+            link = nil
+        }
         guard !AppSettings.dashSSID.isEmpty else {
             state = .failed
             message = "Enter your dash Wi-Fi name (SSID) in Dash settings first."
@@ -90,6 +105,7 @@ final class DashController: ObservableObject {
         UIDevice.current.isBatteryMonitoringEnabled = true
         cancelReconnect()
         log.beginSession()
+        wifiWatcher.start(dashIP: AppSettings.dashIP, log: log)
         routeLogLines.forEach { log.add($0) }
         lastLoggedTurn = ""
         self.routeTitle = routeTitle.isEmpty ? "Moto Deck" : routeTitle
@@ -135,6 +151,9 @@ final class DashController: ObservableObject {
                                      frameRate: AppSettings.dashFPS,
                                      replyToCommands: AppSettings.dashReplyCommands)
         config.requireReply = requireReply
+        // Never leave an old link holding ports 2000/2002 open.
+        link?.stop()
+        link = nil
         let newLink = DashLink(config: config)
         newLink.navProvider = { [weak self] in
             guard let self else { return DashNav() }
@@ -176,6 +195,8 @@ final class DashController: ObservableObject {
         stopVideo()
         link?.stop()
         link = nil
+        wifiWatcher.stop()
+        clearLostAlert()
         state = .idle
         log.endSession()
     }
@@ -186,6 +207,7 @@ final class DashController: ObservableObject {
             switch newState {
             case .connected:
                 log.add("Reconnected to the dash after \(reconnectAttempts) attempt(s)")
+                clearLostAlert()
                 cancelReconnect()
                 state = .connected
                 message = nil
@@ -202,6 +224,7 @@ final class DashController: ObservableObject {
         if let msg { message = msg }
         switch newState {
         case .connected:
+            clearLostAlert()
             startVideo()
         case .failed:
             stopVideo()
@@ -216,6 +239,7 @@ final class DashController: ObservableObject {
             reconnectAttempts = 0
             reconnectUntil = Date().addingTimeInterval(20 * 60)
             message = "Dash not responding (bike off or Wi-Fi lost). Reconnecting automatically when it's back…"
+            scheduleLostAlert()
             scheduleReconnect()
         default:
             break
@@ -241,6 +265,7 @@ final class DashController: ObservableObject {
             cancelReconnect()
             state = .failed
             message = "Lost the dash. Tap Connect when the bike is on."
+            wifiWatcher.stop()
             log.endSession()
             return
         }
@@ -249,7 +274,7 @@ final class DashController: ObservableObject {
             self.reconnectAttempts += 1
             // Log only now and then: a parked bike can take many tries.
             if self.reconnectAttempts == 1 || self.reconnectAttempts % 10 == 0 {
-                self.log.add("Reconnect attempt \(self.reconnectAttempts)…")
+                self.log.add("Reconnect attempt \(self.reconnectAttempts)… " + DashNetInfo.wifiSummary(dashIP: AppSettings.dashIP))
             }
             if self.reconnectAttempts == 1 || self.reconnectAttempts % 12 == 0 { self.rejoinWiFiIfEnabled() }
             self.openLink(requireReply: true)
@@ -259,6 +284,50 @@ final class DashController: ObservableObject {
     private func cancelReconnect() {
         reconnecting = false
         reconnectUntil = nil
+    }
+
+    // MARK: "Dash lost" alert
+
+    /// The link was lost: in 30 s, if it is still down while navigating and
+    /// moving, put a notification on the lock screen so the rider knows the
+    /// dash went blank and how to get it back (2026-12-24 ride: the phone
+    /// silently left the dash Wi-Fi mid-ride).
+    private func scheduleLostAlert() {
+        lostGeneration += 1
+        let generation = lostGeneration
+        let speedAtLoss = currentSpeedKmh()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
+            guard let self, generation == self.lostGeneration else { return }
+            guard self.reconnecting, self.state != .connected, !self.lostAlertSent else { return }
+            guard AppSettings.dashLostAlert, self.isNavigating() else { return }
+            guard max(speedAtLoss, self.currentSpeedKmh()) >= 8 else { return }
+            self.lostAlertSent = true
+            let ssid = AppSettings.dashSSID
+            NotificationService.notifyNow(
+                id: Self.lostAlertID,
+                title: "Dash disconnected",
+                body: "Moto Deck lost the dash. At your next stop, open iPhone Settings → Wi-Fi and pick \(ssid.isEmpty ? "the dash Wi-Fi" : ssid); Moto Deck reconnects by itself.")
+            self.log.add("Sent 'dash lost' notification (dash silent for 30 s while navigating)")
+        }
+    }
+
+    /// Back again or stopped: cancel a pending check and take the alert away.
+    private func clearLostAlert() {
+        lostGeneration += 1
+        if lostAlertSent {
+            NotificationService.remove(ids: [Self.lostAlertID])
+            lostAlertSent = false
+        }
+    }
+
+    private func currentSpeedKmh() -> Double {
+        lock.lock(); defer { lock.unlock() }
+        return frameData.speedKmh
+    }
+
+    private func isNavigating() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return frameData.nav != nil
     }
 
     // MARK: Turn-icon test

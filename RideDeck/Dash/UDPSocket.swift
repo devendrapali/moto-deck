@@ -7,10 +7,24 @@ import Combine
 final class UDPSocket {
     let fd: Int32
     private static let ipBoundIf: Int32 = 25        // IP_BOUND_IF on Darwin
+    private static let errLock = NSLock()
+    private static var _lastError: (Int32, String) = (0, "")
+    /// Why the last init failed: errno and the step ("socket", "bind").
+    /// Read right after a failed init; `errno` itself gets overwritten by close().
+    static var lastError: (code: Int32, step: String) {
+        errLock.lock(); defer { errLock.unlock() }
+        return _lastError
+    }
+    private static func setLastError(_ code: Int32, _ step: String) {
+        errLock.lock(); _lastError = (code, step); errLock.unlock()
+    }
 
     init?(port: UInt16, broadcast: Bool, receiveTimeoutMs: Int = 500) {
         fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-        guard fd >= 0 else { return nil }
+        guard fd >= 0 else {
+            UDPSocket.setLastError(errno, "socket")
+            return nil
+        }
 
         var yes: Int32 = 1
         let intSize = socklen_t(MemoryLayout<Int32>.size)
@@ -39,7 +53,9 @@ final class UDPSocket {
             }
         }
         if result != 0 {
-            Darwin.close(fd)
+            UDPSocket.setLastError(errno, "bind port \(port)")
+            // No close() here: Swift runs deinit for a failed init once all
+            // properties are set, and a second close could hit a reused fd.
             return nil
         }
     }
