@@ -223,6 +223,7 @@ You are responsible for your Google account, your key and any charges.
 | **Frame rate / Video quality** | Lower them if the picture stutters. |
 | **Connection** | Automatic uses a direct connection. Try Broadcast only if pairing never starts. |
 | **Google map on the dash** | Turn off to use a plain route sketch without downloading map tiles. |
+| **Alert me when the dash drops** | On by default. If the dash connection is lost for 30 seconds while you're navigating and moving, a lock-screen notification tells you. Needs notifications allowed. |
 
 ---
 
@@ -233,7 +234,7 @@ The app has five tabs: **Home, Ride, Garage, Trips, More**.
 ### First launch
 1. Read and accept the disclaimer.
 2. Allow **Location**. Choose **Always** so rides and the dash keep working with the phone locked.
-3. Allow **Notifications** for maintenance and document reminders.
+3. Allow **Notifications** for maintenance and document reminders, and for the alert when the dash connection drops.
 4. Add your Google key in **More → Settings** (see [above](#set-up-your-google-maps-api-key)).
 5. In **Garage**, tap your bike and enter the current **odometer** reading.
 
@@ -295,6 +296,7 @@ Start navigation while you still have mobile data, so the map along the route ca
 | Everything Google stopped after adding an iOS app restriction | The bundle ID doesn't match. Copy the **App bundle ID** from More → Settings into the restriction. |
 | Moto Deck isn't in the Google Maps share sheet | Tap **More** at the end of the share sheet's app row and turn on Moto Deck. Or copy the link and use **Paste Google Maps link** in the planner. |
 | The dash shows no picture | Check that the Wi-Fi name is exact and Local Network access is allowed. Then share **Dash → Connection log** when reporting the problem. |
+| The dash says "iPhone disconnected" during a ride | The phone has left the dash Wi-Fi, often for a known hotspot nearby. At your next stop, open iPhone **Settings → Wi-Fi** and pick the dash network; Moto Deck reconnects by itself within a few seconds. Turn off **Auto-Join** for hotspots along your route. If it keeps happening, share the ride's log from **Dash → Tests & logs → Saved logs**. |
 | The app stopped opening after 7 days | The free Apple ID signing expired. Refresh it in Sideloadly; your data is kept. |
 | Offline trip says the stops changed | The trip was edited after saving. Tap **Save again from here** while you have signal. |
 | Offline trip shows less than 100 % map | Some tiles expired (after 14 days) or failed. Tap **Save again from here** with signal; only missing tiles are downloaded. |
@@ -304,12 +306,11 @@ Start navigation while you still have mobile data, so the map along the route ca
 
 ## Project status
 
-**Tested on a Himalayan 450:** pairing with the dash, video streaming, the Google map, photos and trip stats on the dash, and correct dash clock.
+**Tested on a Himalayan 450:** pairing with the dash, video streaming, the Google map, photos and trip stats on the dash, navigation with the phone locked, turn icons (16 kinds of turn, including roundabout exits) with the correct left/right on real routes, the distance to the next turn, and the correct dash clock.
 
 **Known limits:**
-- Only one dash turn icon code is known so far; on the bike it shows a destination-pin icon instead of left/right arrows. Mapping more icons is in progress.
 - Behaviour may change with new dash firmware.
-- Long rides with the phone locked, and auto-reconnect, need more testing.
+- The phone can occasionally leave the dash Wi-Fi mid-ride. Moto Deck notifies you and reconnects once the phone is back on the dash network. More testing is under way.
 
 Feedback and connection logs from other riders are very welcome: [open an issue](https://github.com/devendrapali/moto-deck/issues).
 
