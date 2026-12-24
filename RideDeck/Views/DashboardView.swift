@@ -3,13 +3,14 @@ import SwiftData
 import UIKit
 
 enum DashboardTile: String, CaseIterable, Identifiable {
-    case odometer, service, fuel, spend, lastRide, rides, documents, dash
+    case odometer, range, service, fuel, spend, lastRide, rides, documents, dash
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .odometer: return "Odometer"
         case .service: return "Next maintenance"
+        case .range: return "Fuel range (dash)"
         case .fuel: return "Fuel efficiency"
         case .spend: return "Spent this month"
         case .lastRide: return "Last ride"
@@ -23,6 +24,7 @@ enum DashboardTile: String, CaseIterable, Identifiable {
         switch self {
         case .odometer: return "gauge.with.dots.needle.33percent"
         case .service: return "wrench.adjustable"
+        case .range: return "fuelpump.circle"
         case .fuel: return "fuelpump"
         case .spend: return "indianrupeesign.circle"
         case .lastRide: return "point.bottomleft.forward.to.point.topright.scurvepath"
@@ -32,7 +34,7 @@ enum DashboardTile: String, CaseIterable, Identifiable {
         }
     }
 
-    static let defaultList = "odometer,service,fuel,spend,lastRide,rides,documents,dash"
+    static let defaultList = "odometer,range,service,fuel,spend,lastRide,rides,documents,dash"
 }
 
 struct DashboardView: View {
@@ -57,7 +59,7 @@ struct DashboardView: View {
     private var bike: Bike? { bikes.first }
     private var tiles: [DashboardTile] {
         tileList.split(separator: ",").compactMap { DashboardTile(rawValue: String($0)) }
-            .filter { hasDash || $0 != .dash }
+            .filter { hasDash || ($0 != .dash && $0 != .range) }
     }
 
     var body: some View {
@@ -188,6 +190,11 @@ struct DashboardView: View {
             } else {
                 StatBox(value: "–", label: tile.title, symbol: tile.symbol)
             }
+        case .range:
+            let limit = AppSettings.lowRangeKm
+            let low = dash.fuelRange.map { limit > 0 && $0.km <= limit } ?? false
+            StatBox(value: dash.fuelRange?.text ?? "–", label: tile.title, symbol: tile.symbol,
+                    tint: low ? .orange : .primary)
         case .fuel:
             let eff = FuelStats(entries: fuel).averageKmPerLiter
             StatBox(value: eff.map { String(format: "%.1f km/L", $0) } ?? "–", label: tile.title, symbol: tile.symbol)

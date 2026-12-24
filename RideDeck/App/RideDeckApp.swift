@@ -29,6 +29,7 @@ struct RideDeckApp: App {
 
 struct RootView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var dash: DashController
     @Query private var bikes: [Bike]
@@ -53,17 +54,12 @@ struct RootView: View {
                 .tabItem { Label("More", systemImage: "ellipsis.circle") }
                 .tag(4)
         }
-        .task { bootstrap() }
-        .onOpenURL { model.handleIncoming($0) }
-        .overlay(alignment: .top) {
-            if model.resolvingShare {
-                Label("Opening Google Maps place…", systemImage: "map")
-                    .font(.footnote.weight(.semibold))
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.top, 4)
-            }
+        .task { bootstrap(); backupIfDue() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { backupIfDue() }
         }
+        .onOpenURL { model.handleIncoming($0) }
+        .overlay(alignment: .top) { shareBanner }
         .alert("Google Maps link", isPresented: Binding(get: { model.shareError != nil },
                                                         set: { if !$0 { model.shareError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -73,6 +69,28 @@ struct RootView: View {
         .onChange(of: dashImages.map(\.caption)) { _, _ in pushImages() }
         .sheet(isPresented: Binding(get: { acceptedTerms < AppInfo.termsVersion }, set: { _ in })) {
             DisclaimerSheet { acceptedTerms = AppInfo.termsVersion }
+        }
+    }
+
+    @ViewBuilder private var shareBanner: some View {
+        if model.resolvingShare {
+            Label("Opening Google Maps place…", systemImage: "map")
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+                .padding(.top, 4)
+        }
+    }
+
+    /// Automatic backup (if due) a few seconds after the app comes to the
+    /// front, never during a ride; keeps the backup reminder planned.
+    private func backupIfDue() {
+        guard !Demo.isActive else { return }
+        AutoBackup.scheduleReminder()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !model.isRiding else { return }
+            AutoBackup.runIfDue(context: context)
         }
     }
 

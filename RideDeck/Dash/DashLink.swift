@@ -31,6 +31,9 @@ final class DashLink {
 
     var onStateChange: ((State, String?) -> Void)?
     var onButton: ((DashButton) -> Void)?
+    /// Fuel range in km as the dash shows it (RX `0C 07`, confirmed
+    /// 2026-12-24: 0x2F = "47 km" on the dash). Called on the receive thread.
+    var onFuelRange: ((Int) -> Void)?
     /// Provides the turn code, distances, time left and km format for the
     /// 1 Hz nav packet and the route card.
     var navProvider: (() -> DashNav)?
@@ -430,6 +433,11 @@ final class DashLink {
         if seg.type == 0x01 && seg.sub == 0x01 && hex.count == 16 && hex.hasPrefix("010100054B3147"),
            let value = UInt8(String(hex.suffix(2)), radix: 16) {
             noteDashCounter(value)
+            return
+        }
+        // Read-only: the dash reports its fuel range; nothing is sent back.
+        if hex.count == 12 && hex.hasPrefix("0C070002"), let km = Int(String(hex.suffix(4)), radix: 16) {
+            onFuelRange?(km)
             return
         }
         if seg.type == 0x07 {

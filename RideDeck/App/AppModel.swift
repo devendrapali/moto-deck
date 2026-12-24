@@ -48,6 +48,13 @@ final class AppModel: ObservableObject {
     // MARK: Places shared from Google Maps
 
     /// `motodeck://share?text=<shared text or link>` from the share extension.
+    /// GPS height for the dash, only when the phone trusts it (±50 m).
+    static func dashAltitude(_ location: CLLocation) -> Double? {
+        let accuracy: Double = location.verticalAccuracy
+        guard accuracy > 0, accuracy <= 50 else { return nil }
+        return location.altitude
+    }
+
     func handleIncoming(_ url: URL) {
         guard url.scheme?.lowercased() == "motodeck" else { return }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -179,7 +186,8 @@ final class AppModel: ObservableObject {
                     tripKm: recorder.distanceMeters / 1000, rideSeconds: seconds,
                     averageKmh: recorder.averageSpeedKmh, nav: snapshot,
                     location: location?.coordinate,
-                    course: recorder.lastCourse >= 0 ? recorder.lastCourse : (location.flatMap(Geo.reliableCourse) ?? -1))
+                    course: recorder.lastCourse >= 0 ? recorder.lastCourse : (location.flatMap(Geo.reliableCourse) ?? -1),
+                    altitude: location.flatMap(Self.dashAltitude))
 
         if recorder.isRecording {
             live.update(RideActivityAttributes.ContentState(

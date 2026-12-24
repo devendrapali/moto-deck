@@ -8,6 +8,10 @@ struct BackupView: View {
     @Environment(\.modelContext) private var context
     @EnvironmentObject private var model: AppModel
     @AppStorage(SettingsKey.lastBackup) private var lastBackup: Double = 0
+    @AppStorage(SettingsKey.autoBackup) private var autoBackup = AutoBackup.Frequency.weekly.rawValue
+    @AppStorage(SettingsKey.backupReminder) private var backupReminder = AutoBackup.Frequency.monthly.rawValue
+    @AppStorage(SettingsKey.lastAutoBackup) private var lastAutoBackup: Double = 0
+    @State private var autoFiles: [URL] = []
 
     @State private var exportURL: URL?
     @State private var exporting = false
@@ -19,6 +23,7 @@ struct BackupView: View {
     var body: some View {
         List {
             backupSection
+            automaticSection
             restoreSection
             Section("Not in the backup") {
                 Text("Your Google API key (it's a secret – keep it somewhere safe and paste it again after restoring), dash connection logs and downloaded map tiles.")
@@ -72,6 +77,42 @@ struct BackupView: View {
         } footer: {
             Text("One file with your bike, rides and tracks, garage, fuel, spending, trips, documents (with photos), saved places, SOS contacts, dash pictures and settings. Save it somewhere outside the app – iCloud Drive, Google Drive, or send it to yourself – because deleting the app deletes everything in it. Back up before reinstalling or changing the bundle ID in Sideloadly. The file contains your documents, so keep it private.")
         }
+    }
+
+    private var automaticSection: some View {
+        Section {
+            Picker("Automatic backup", selection: $autoBackup) {
+                ForEach(AutoBackup.Frequency.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            LabeledContent("Last automatic backup", value: lastAutoBackup > 0
+                           ? Date(timeIntervalSinceReferenceDate: lastAutoBackup).formatted(.relative(presentation: .named))
+                           : "Never")
+            Button("Back up to the phone now") {
+                do {
+                    try AutoBackup.write(context: context)
+                    autoFiles = AutoBackup.list()
+                } catch {
+                    message = error.localizedDescription
+                    failed = true
+                }
+            }
+            .disabled(model.isRiding)
+            ForEach(autoFiles, id: \.self) { url in
+                ShareLink(item: url) {
+                    Label(url.deletingPathExtension().lastPathComponent, systemImage: "doc")
+                        .font(.footnote)
+                }
+            }
+            Picker("Remind me to save a copy", selection: $backupReminder) {
+                ForEach([AutoBackup.Frequency.off, .weekly, .monthly]) { Text($0.title).tag($0.rawValue) }
+            }
+        } header: {
+            Text("Automatic backups")
+        } footer: {
+            Text("Moto Deck saves a backup on the phone when you open the app and the time has come (never during a ride), and keeps the last \(AutoBackup.keep). Find them in the Files app under On My iPhone → Moto Deck → Backups, or tap one to send it. They are deleted with the app, so the reminder tells you when to save a copy somewhere else with \"Create backup file\" above.")
+        }
+        .onAppear { autoFiles = AutoBackup.list() }
+        .onChange(of: backupReminder) { _, _ in AutoBackup.scheduleReminder() }
     }
 
     private var restoreSection: some View {

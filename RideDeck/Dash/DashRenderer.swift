@@ -35,6 +35,8 @@ struct DashFrameData {
     var phoneBattery: Int = 100
     var nav: NavSnapshot?
     var location: CLLocationCoordinate2D?
+    /// GPS altitude in metres (nil when the phone has no good height fix).
+    var altitude: Double?
     var course: Double = -1
     var image: UIImage?
     var imageCaption: String = ""
@@ -224,6 +226,14 @@ final class DashRenderer {
     }
 
     /// Rounded dark backing for text drawn over the map.
+    /// Dark box with square corners (arrival time, altitude).
+    private func squareBox(_ rect: CGRect, ctx: CGContext) {
+        ctx.saveGState()
+        ctx.setFillColor(UIColor(white: 0, alpha: 0.8).cgColor)
+        ctx.fill(rect)
+        ctx.restoreGState()
+    }
+
     private func panel(_ rect: CGRect, ctx: CGContext, alpha: CGFloat = 0.8) {
         ctx.saveGState()
         ctx.setFillColor(UIColor(white: 0, alpha: alpha).cgColor)
@@ -398,13 +408,8 @@ final class DashRenderer {
         marker.fill()
 
         // 4. Next turn on top (centred, clear of the bezel; compact so the
-        //    route ahead stays visible), arrival time bottom right just above
-        //    the dash's gold bar (owner's layout, 2026-12-22). Speed isn't
-        //    repeated: the dash shows it right below.
-        let etaWidth: CGFloat = 98, etaHeight: CGFloat = 46
-        let etaBottom: CGFloat = 292
-        let etaRight = vp.maxX(from: etaBottom - etaHeight, to: etaBottom) - 4
-        let eta = CGRect(x: etaRight - etaWidth, y: etaBottom - etaHeight, width: etaWidth, height: etaHeight)
+        //    route ahead stays visible). Speed isn't repeated: the dash shows
+        //    it right below.
         if let nav = d.nav {
             let pillWidth: CGFloat = 212
             let top = vp.topY(forWidth: pillWidth)
@@ -420,22 +425,61 @@ final class DashRenderer {
             text(nav.offRoute ? "Rerouting…" : nav.instruction, at: CGPoint(x: textX, y: pill.minY + 35),
                  size: 12, weight: .semibold, color: nav.offRoute ? .systemRed : UIColor(white: 0.85, alpha: 1),
                  width: textWidth)
-
-            panel(eta, ctx: ctx)
-            text("ARRIVE", at: CGPoint(x: eta.midX, y: eta.minY + 5), size: 10, weight: .semibold,
-                 color: .lightGray, align: .center, width: etaWidth)
-            text(Fmt.clock(nav.eta), at: CGPoint(x: eta.midX, y: eta.minY + 19), size: 19,
-                 align: .center, width: etaWidth - 6)
         }
 
-        // 5. Google attribution (required – keep it visible), bottom, between
-        //    the dash's turn bubble (left) and the arrival box (right).
-        let attrRight = d.nav != nil ? eta.minX - 8 : vp.maxX(from: 250, to: 282) - 6
+        // 5. Bottom right, just above the dash's gold bar (owner's layout,
+        //    2026-12-24): two separate square boxes, altitude on top of the
+        //    arrival time. Small, so most of the map stays visible.
+        let arriveBox = Self.arriveBox(vp)
+        let altitudeBox = Self.altitudeBox(vp)
+        let arrive = d.nav.map { $0.arrived ? nil : Fmt.clock($0.eta) } ?? nil
+        let altitude = d.altitude.map(Self.altitudeText)
+        if let arrive {
+            squareBox(arriveBox, ctx: ctx)
+            text("ARRIVE", at: CGPoint(x: arriveBox.minX + 7, y: arriveBox.minY + 9), size: 9,
+                 weight: .semibold, color: .lightGray, width: 44)
+            text(arrive, at: CGPoint(x: arriveBox.maxX - 6, y: arriveBox.minY + 4), size: 16,
+                 align: .right, width: arriveBox.width - 50)
+        }
+        if let altitude {
+            squareBox(altitudeBox, ctx: ctx)
+            text(altitude, at: CGPoint(x: altitudeBox.maxX - 6, y: altitudeBox.minY + 4), size: 16,
+                 weight: .semibold, align: .right, width: altitudeBox.width - 12)
+        }
+
+        // 6. Google attribution (required – keep it visible), bottom, between
+        //    the dash's turn bubble (left) and the boxes (right).
+        let attrRight = (arrive != nil || altitude != nil ? arriveBox.minX : vp.maxX(from: 250, to: 282)) - 8
         let attrWidth = attrRight - DashViewport.bubble.maxX - 10
-        text("Google", at: CGPoint(x: attrRight, y: 250), size: 13, weight: .semibold,
+        text("Google", at: CGPoint(x: attrRight, y: 256), size: 13, weight: .semibold,
              color: UIColor(white: light ? 0.25 : 0.9, alpha: 1), align: .right, width: attrWidth)
-        text(MapTileStore.shared.attribution, at: CGPoint(x: attrRight, y: 268), size: 9,
+        text(MapTileStore.shared.attribution, at: CGPoint(x: attrRight, y: 274), size: 9,
              weight: .regular, color: UIColor(white: light ? 0.3 : 0.75, alpha: 1), align: .right, width: attrWidth)
+    }
+
+    /// Box size and spacing for the arrival time and altitude boxes.
+    private static let boxWidth: CGFloat = 124, boxHeight: CGFloat = 26, boxGap: CGFloat = 4
+    private static let boxBottom: CGFloat = 296
+
+    /// Arrival time: bottom right, ending just above the dash's gold bar.
+    static func arriveBox(_ vp: DashViewport) -> CGRect {
+        box(bottom: boxBottom, vp)
+    }
+
+    /// Altitude: a separate box right on top of the arrival box.
+    static func altitudeBox(_ vp: DashViewport) -> CGRect {
+        box(bottom: boxBottom - boxHeight - boxGap, vp)
+    }
+
+    private static func box(bottom: CGFloat, _ vp: DashViewport) -> CGRect {
+        let right: CGFloat = vp.maxX(from: bottom - boxHeight, to: bottom) - 2
+        return CGRect(x: right - boxWidth, y: bottom - boxHeight, width: boxWidth, height: boxHeight)
+    }
+
+    /// "▲ 1,334 m" – whole metres, grouped like the rest of the app.
+    static func altitudeText(_ metres: Double) -> String {
+        let rounded: Int = Int(metres.rounded())
+        return "▲ " + rounded.formatted() + " m"
     }
 
     /// Draws one map tile in tile-zoom world units. A tile that hasn't

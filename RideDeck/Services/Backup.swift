@@ -221,13 +221,25 @@ enum Backup {
         SettingsKey.dashMapTiles, SettingsKey.dashMapTheme, SettingsKey.dashTiles,
         SettingsKey.dashPassword, SettingsKey.dashJoinWiFi, SettingsKey.dashKmFormat,
         SettingsKey.leftHandTraffic,
-        SettingsKey.dashLostAlert,
+        SettingsKey.dashLostAlert, SettingsKey.lowRangeKm, SettingsKey.autoBackup, SettingsKey.backupReminder,
         "plannerMapStyle", "plannerTraffic", "maintenanceSuggestionsVersion", "acceptedTermsVersion",
     ]
 
     /// Builds the backup and writes it to a temporary file for sharing.
     @MainActor
     static func export(context: ModelContext) throws -> URL {
+        let data = try encode(context: context)
+        let stamp = Date().formatted(.iso8601.year().month().day())
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Moto Deck backup \(stamp).json")
+        try data.write(to: url, options: .atomic)
+        UserDefaults.standard.set(Date().timeIntervalSinceReferenceDate, forKey: SettingsKey.lastBackup)
+        AutoBackup.scheduleReminder()
+        return url
+    }
+
+    /// The whole backup as JSON (also used by the automatic backups).
+    @MainActor
+    static func encode(context: ModelContext) throws -> Data {
         var file = BackupFile()
         file.bikes = all(Bike.self, context).map(BikeDTO.init)
         file.rides = all(Ride.self, context).map(RideDTO.init)
@@ -245,12 +257,7 @@ enum Backup {
 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(file)
-        let stamp = Date().formatted(.iso8601.year().month().day())
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Moto Deck backup \(stamp).json")
-        try data.write(to: url, options: .atomic)
-        UserDefaults.standard.set(Date().timeIntervalSinceReferenceDate, forKey: SettingsKey.lastBackup)
-        return url
+        return try encoder.encode(file)
     }
 
     /// Reads a backup file picked in the Files app.

@@ -21,6 +21,9 @@ final class DashController: ObservableObject {
     /// Set while "Check chosen icons" runs: what the current code should show.
     @Published private(set) var iconTestName: String?
     @Published private(set) var reconnecting = false
+    /// Fuel range from the dash: the latest value, kept after disconnecting
+    /// (with the time it was heard) so Home can show it between rides.
+    @Published private(set) var fuelRange: FuelRange? = FuelRange.saved
     /// Distance format test: the step being shown (see `distanceTestSteps`).
     @Published private(set) var distanceTestStep: Int?
 
@@ -78,6 +81,7 @@ final class DashController: ObservableObject {
         message = nil
         videoStatus = "Streaming (software encoder)"
         framesSent = 18_342
+        fuelRange = FuelRange(km: 142, at: Date())
         screen = .navigation
     }
 
@@ -170,6 +174,9 @@ final class DashController: ObservableObject {
         }
         newLink.onButton = { [weak self] button in
             DispatchQueue.main.async { self?.handle(button) }
+        }
+        newLink.onFuelRange = { [weak self] km in
+            DispatchQueue.main.async { self?.fuelRangeHeard(km) }
         }
         newLink.onStateChange = { [weak self, weak newLink] newState, msg in
             DispatchQueue.main.async {
@@ -284,6 +291,41 @@ final class DashController: ObservableObject {
     private func cancelReconnect() {
         reconnecting = false
         reconnectUntil = nil
+    }
+
+    // MARK: Fuel range
+
+    private static let lowRangeID = "low-range"
+    private static let lowRangeAlertedKey = "lowRangeAlerted"
+
+    /// A fuel range packet from the dash (main thread).
+    private func fuelRangeHeard(_ km: Int) {
+        // 0xFFFF and other nonsense means "no value" – ignore it.
+        guard km >= 0, km < 2000 else { return }
+        let now = Date()
+        let changed = fuelRange?.km != km
+        fuelRange = FuelRange(km: km, at: now)
+        FuelRange.save(km: km, at: now)
+        if changed { log.add("Fuel range \(km) km (from the dash)") }
+        checkLowRange(km)
+    }
+
+    /// One notification when the range falls to the limit; armed again
+    /// after refuelling (range back 15 km above the limit).
+    private func checkLowRange(_ km: Int) {
+        let limit = AppSettings.lowRangeKm
+        guard limit > 0 else { return }
+        let defaults = UserDefaults.standard
+        let alerted = defaults.bool(forKey: Self.lowRangeAlertedKey)
+        if km >= limit + 15 {
+            if alerted { defaults.set(false, forKey: Self.lowRangeAlertedKey) }
+            return
+        }
+        guard km <= limit, !alerted else { return }
+        defaults.set(true, forKey: Self.lowRangeAlertedKey)
+        NotificationService.notifyNow(id: Self.lowRangeID, title: "Fuel range \(km) km",
+                                      body: "The dash shows about \(km) km of fuel left. Time to look for a fuel station.")
+        log.add("Sent low fuel range notification (\(km) km, limit \(limit) km)")
     }
 
     // MARK: "Dash lost" alert
@@ -557,7 +599,8 @@ final class DashController: ObservableObject {
     }
 
     func update(speedKmh: Double, tripKm: Double, rideSeconds: Double, averageKmh: Double,
-                nav: NavSnapshot?, location: CLLocationCoordinate2D?, course: Double) {
+                nav: NavSnapshot?, location: CLLocationCoordinate2D?, course: Double,
+                altitude: Double? = nil) {
         let level = UIDevice.current.batteryLevel
         let battery = level < 0 ? 100 : Int(level * 100)
         link?.batteryPercent = battery
@@ -570,6 +613,7 @@ final class DashController: ObservableObject {
             $0.averageKmh = averageKmh
             $0.nav = nav
             $0.location = location
+            $0.altitude = altitude
             $0.course = course
             $0.phoneBattery = battery
             $0.safeInset = safeInset
@@ -716,5 +760,31 @@ final class DashController: ObservableObject {
         let eLen = readLength()
         let e = Array(der[i..<(i + eLen)])
         return (n, e)
+    }
+}
+
+/// Fuel range as the dash reported it, and when.
+struct FuelRange {
+    let km: Int
+    let at: Date
+
+    static var saved: FuelRange? {
+        let d = UserDefaults.standard
+        guard let km = d.object(forKey: SettingsKey.lastFuelRange) as? Int else { return nil }
+        let at = Date(timeIntervalSinceReferenceDate: d.double(forKey: SettingsKey.lastFuelRangeAt))
+        return FuelRange(km: km, at: at)
+    }
+
+    static func save(km: Int, at: Date) {
+        let d = UserDefaults.standard
+        d.set(km, forKey: SettingsKey.lastFuelRange)
+        d.set(at.timeIntervalSinceReferenceDate, forKey: SettingsKey.lastFuelRangeAt)
+    }
+
+    /// "47 km" now, or "47 km · 2 hours ago" when it is old news.
+    var text: String {
+        let age: TimeInterval = Date().timeIntervalSince(at)
+        if age < 120 { return "\(km) km" }
+        return "\(km) km · " + at.formatted(.relative(presentation: .named))
     }
 }

@@ -83,13 +83,14 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 ### Himalayan 450 Tripper dash (experimental)
 - Pairs with the Tripper TFT over the bike's Wi-Fi and streams a picture to it.
 - **Dash screens**, switched with the handlebar joystick:
-  - Google map with your route: heading-up, zooming with your speed.
+  - Google map with your route: heading-up, zooming with your speed. Small boxes at the bottom right show your altitude and arrival time.
   - Big turn arrow with the distance to the turn.
   - Speed, time and trip stats.
   - Your own photos.
 - **Day and night map:** the dash map can follow sunrise and sunset, like the bike's own auto light/dark mode, or stay dark or light.
 - **Works with the phone locked:** the map along your route is downloaded when navigation starts and kept for 14 days.
 - **Auto-reconnect** if the link drops, and a dated connection log for every ride to help with troubleshooting.
+- **Fuel range:** the range the dash shows appears on the Home screen (**Fuel range (dash)** tile) and in More → Himalayan dash, with a notification when it falls below a limit you choose (40 km by default).
 
 ### Riding
 - **Ride log:** distance, time, speeds and the track on a Google map with start and finish pins. Export as GPX.
@@ -110,7 +111,7 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 - **Emergency SOS:** hold the button to text your Google Maps location to your emergency contacts. One-tap emergency calls; Nepal's numbers (Police 100, Ambulance 102, Traffic Police 103) are set by default and can be changed to any country's.
 
 ### Also
-- **Backup and restore:** all your data in one file you keep in iCloud Drive, Google Drive or anywhere else.
+- **Backup and restore:** all your data in one file you keep in iCloud Drive, Google Drive or anywhere else. Automatic backups on the phone (daily, weekly or monthly), and a reminder to save a copy somewhere else.
 - **Custom home screen:** your own header photo, rider and bike name, a bike badge and tiles you choose.
 - **Any motorcycle:** bike name, model, tank size, maintenance items and intervals are all editable. Without a Tripper dash, turn off **Settings → Royal Enfield Tripper dash** to hide the dash parts.
 - **Google usage screen:** see how many paid Google requests the app has made this month against Google's free monthly amounts.
@@ -223,6 +224,7 @@ You are responsible for your Google account, your key and any charges.
 | **Frame rate / Video quality** | Lower them if the picture stutters. |
 | **Connection** | Automatic uses a direct connection. Try Broadcast only if pairing never starts. |
 | **Google map on the dash** | Turn off to use a plain route sketch without downloading map tiles. |
+| **Low fuel range alert** | 40 km by default; set 0 to turn it off. One notification when the dash's range falls to that limit, armed again after refuelling. |
 | **Alert me when the dash drops** | On by default. If the dash connection is lost for 30 seconds while you're navigating and moving, a lock-screen notification tells you. Needs notifications allowed. |
 
 ---
@@ -272,6 +274,7 @@ Start navigation while you still have mobile data, so the map along the route ca
 - **More → Backup & restore → Create backup file**, then save the file to iCloud Drive, Google Drive or send it to yourself.
 - To restore (for example after reinstalling), pick the file under **Restore from a backup file**. It replaces everything in the app, and shows what's in the file first.
 - The Google API key isn't in the backup; paste it again in Settings. The file contains your documents, so keep it private.
+- **Automatic backups:** Moto Deck also saves a backup on the phone weekly by default (change it to daily, monthly or off), never during a ride, and keeps the last 5. They're in the Files app under **On My iPhone → Moto Deck → Backups**. They're deleted along with the app, so a reminder (monthly by default) tells you to save a copy elsewhere.
 
 ---
 

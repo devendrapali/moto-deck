@@ -32,6 +32,13 @@ enum SettingsKey {
     static let dashKmFormat = "dashKmFormat"        // BubbleKmFormat raw value
     static let leftHandTraffic = "dashLeftHandTraffic" // roundabout icons go clockwise
     static let dashLostAlert = "dashLostAlert"         // notify when the dash drops mid-ride
+    static let lowRangeKm = "lowRangeAlertKm"          // warn below this fuel range (0 = off)
+    /// Last fuel range heard from the dash, and when (state, not in backups).
+    static let lastFuelRange = "lastFuelRangeKm"
+    static let lastFuelRangeAt = "lastFuelRangeAt"
+    static let autoBackup = "autoBackup"               // AutoBackup.Frequency raw value
+    static let backupReminder = "backupReminder"       // AutoBackup.Frequency raw value
+    static let lastAutoBackup = "lastAutoBackupDate"   // state, not in backups
     static let dashTiles = "dashboardTiles"
     static let googleKeyName = "googleMapsApiKey"
 }
@@ -72,6 +79,8 @@ enum AppSettings {
     static var leftHandTraffic: Bool { d.object(forKey: SettingsKey.leftHandTraffic) as? Bool ?? true }
     /// Lock-screen alert when the dash stays lost for 30 s while navigating and moving.
     static var dashLostAlert: Bool { d.object(forKey: SettingsKey.dashLostAlert) as? Bool ?? true }
+    /// Notify when the dash's fuel range drops below this (km); 0 = off.
+    static var lowRangeKm: Int { d.object(forKey: SettingsKey.lowRangeKm) as? Int ?? 40 }
     static var dashKmFormat: BubbleKmFormat {
         BubbleKmFormat(rawValue: d.string(forKey: SettingsKey.dashKmFormat) ?? "") ?? .km
     }

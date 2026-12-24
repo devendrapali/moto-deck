@@ -23,6 +23,7 @@ struct DashView: View {
     @AppStorage(SettingsKey.dashKmFormat) private var kmFormat = BubbleKmFormat.km.rawValue
     @AppStorage(SettingsKey.leftHandTraffic) private var leftHandTraffic = true
     @AppStorage(SettingsKey.dashLostAlert) private var dashLostAlert = true
+    @AppStorage(SettingsKey.lowRangeKm) private var lowRangeKm = 40
     @State private var tileCacheText = ""
 
     @State private var preview: UIImage?
@@ -52,10 +53,12 @@ struct DashView: View {
                 TextField("Name shown on dash", text: $hostname)
                 Toggle("Answer extra dash commands", isOn: $replyCommands)
                 Toggle("Alert me when the dash drops", isOn: $dashLostAlert)
+                Stepper(lowRangeKm == 0 ? "Low fuel range alert: off" : "Low fuel range alert: \(lowRangeKm) km",
+                        value: $lowRangeKm, in: 0...150, step: 10)
             } header: {
                 Text("Connection settings")
             } footer: {
-                Text("The Wi-Fi name must match exactly – it is part of the pairing handshake. Tip: in iPhone Settings → Wi-Fi, turn Auto-Join off for public hotspots along your route so the phone stays on the dash Wi-Fi. If the bike is switched off or the phone loses the dash Wi-Fi, Moto Deck notices within about 10 seconds and reconnects by itself for up to 20 minutes. 4 fps is what the official app uses; drop back to 4 if the dash flickers. Try \"Answer extra dash commands\" if your firmware won't stay connected. \"Alert me when the dash drops\" sends a lock-screen notification if the dash stays lost for 30 seconds while you are navigating and moving, so you can fix the Wi-Fi at the next stop (needs notifications allowed).")
+                Text("The Wi-Fi name must match exactly – it is part of the pairing handshake. Tip: in iPhone Settings → Wi-Fi, turn Auto-Join off for public hotspots along your route so the phone stays on the dash Wi-Fi. If the bike is switched off or the phone loses the dash Wi-Fi, Moto Deck notices within about 10 seconds and reconnects by itself for up to 20 minutes. 4 fps is what the official app uses; drop back to 4 if the dash flickers. Try \"Answer extra dash commands\" if your firmware won't stay connected. \"Alert me when the dash drops\" sends a lock-screen notification if the dash stays lost for 30 seconds while you are navigating and moving, so you can fix the Wi-Fi at the next stop (needs notifications allowed). \"Low fuel range alert\" sends one notification when the range the dash shows falls to that many km (set 0 to turn it off); it is armed again after you refuel.")
             }
 
             Section {
@@ -119,6 +122,9 @@ struct DashView: View {
             if dash.isConnected {
                 LabeledContent("Video", value: dash.videoStatus)
                 LabeledContent("Frames sent", value: "\(dash.framesSent)")
+            }
+            if let range = dash.fuelRange {
+                LabeledContent("Fuel range", value: range.text)
             }
         } footer: {
             Text("1. Dash: Settings → Appearance → Screen Type → Digital, then switch on the dash Wi-Fi.\n2. iPhone Settings → Wi-Fi → join RE_xxxx (password 12345678).\n3. Come back here and tap Connect.")
