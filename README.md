@@ -203,6 +203,7 @@ For one rider, normally **no**. Enabling the APIs costs nothing; Google charges 
 \* From Google's March 2025 price list. Free amounts and prices are set by Google and can change; see [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/overview).
 
 - **Check your usage:** **More → Settings → Google usage this month** shows what this phone has used against the free amounts. It's an estimate from this phone only; Google Cloud Console has the real figures.
+- **Traffic on the dash** (off by default) also uses map tiles, up to roughly 700 per hour of riding. It stops by itself for the month when 80,000 map tiles have been used, so the rest stays free for the map.
 - **Free trial:** while you're on the free trial and haven't upgraded, Google can't charge you.
 - **Extra protection:** restrict the key to the five APIs, and set a **$1 budget alert** in **Billing → Budgets & alerts** so you get an email if anything ever starts to cost money.
 
@@ -226,6 +227,7 @@ You are responsible for your Google account, your key and any charges.
 | Setting                          | When to change it                                                                                                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Map look**                     | Auto follows sunrise and sunset; or choose Dark or Light.                                                                                                           |
+| **Show traffic on the dash**     | Off by default. Draws Google's live traffic colours over the dash map; needs mobile data. Without signal the colours disappear and the normal map stays.            |
 | **Video encoder**                | **Software** (default) keeps working with the phone locked. Hardware uses less battery, but iOS stops it when the phone is locked.                                  |
 | **Frame rate / Video quality**   | Lower them if the picture stutters.                                                                                                                                 |
 | **Connection**                   | Automatic uses a direct connection. Try Broadcast only if pairing never starts.                                                                                     |

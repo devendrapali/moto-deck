@@ -618,6 +618,7 @@ final class DashController: ObservableObject {
         link?.batteryPercent = battery
         let safeInset = AppSettings.dashSafeInset
         let theme = DashMapTheme.current(at: location)
+        let showTraffic = AppSettings.dashTraffic
         let statsBig = DashStat.chosenBig
         let statsSmall = DashStat.chosenSmall
         mutate {
@@ -636,6 +637,7 @@ final class DashController: ObservableObject {
             $0.phoneBattery = battery
             $0.safeInset = safeInset
             $0.mapTheme = theme
+            $0.showTraffic = showTraffic
         }
         lock.lock()
         if let nav {
@@ -694,6 +696,7 @@ final class DashController: ObservableObject {
         lock.unlock()
         data.safeInset = AppSettings.dashSafeInset
         data.mapTheme = DashMapTheme.current(at: data.location)
+        data.showTraffic = AppSettings.dashTraffic
         return renderer.makeImage(data)
     }
 

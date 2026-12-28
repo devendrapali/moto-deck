@@ -27,6 +27,7 @@ enum SettingsKey {
     static let dashVideoKbps = "dashVideoKbps"
     static let dashMapTiles = "dashMapTiles"
     static let dashMapTheme = "dashMapTheme"        // "auto" (sunrise/sunset), "dark", "light"
+    static let dashTraffic = "dashTraffic"          // live traffic colours on the dash map
     static let dashPassword = "dashPassword"
     static let dashJoinWiFi = "dashJoinWiFi"        // ask iOS to join the dash Wi-Fi on Connect
     static let dashKmFormat = "dashKmFormat"        // BubbleKmFormat raw value
@@ -76,6 +77,9 @@ enum AppSettings {
     /// Download Google map tiles along the route for the dash map.
     static var dashMapTiles: Bool { d.object(forKey: SettingsKey.dashMapTiles) as? Bool ?? true }
     static var dashMapTheme: String { d.string(forKey: SettingsKey.dashMapTheme) ?? "auto" }
+    /// Live traffic colours on the dash map (off unless the rider wants them:
+    /// they use mobile data and map tiles from Google's free allowance).
+    static var dashTraffic: Bool { dashMapTiles && d.bool(forKey: SettingsKey.dashTraffic) }
     /// How the turn bubble gets 1 km and more. Default A (km, units matched
     /// in both packets); the distance format test shows which one the dash takes.
     /// Drive on the left (Nepal, India, UK…): clockwise roundabout icons.

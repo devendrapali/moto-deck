@@ -33,7 +33,7 @@ enum GoogleAPI: String, CaseIterable, Identifiable {
         case .routes: return "route previews, navigation, reroutes"
         case .places: return "searching places"
         case .geocoding: return "street names for dropped pins"
-        case .mapTiles: return "the map on the dash (each tile downloaded)"
+        case .mapTiles: return "the map on the dash, and its traffic colours (each tile downloaded)"
         }
     }
 

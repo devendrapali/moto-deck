@@ -49,6 +49,8 @@ struct LiveRideView: View {
     @Query private var bikes: [Bike]
     @Query private var maintenance: [MaintenanceItem]
     @AppStorage("plannerMapStyle") private var styleRaw = PlannerMapStyle.standard.rawValue
+    /// Same switch as the planner's layers menu.
+    @AppStorage("plannerTraffic") private var traffic = false
     @AppStorage(SettingsKey.hasDash) private var hasDash = true
 
     @State private var rideMode = false
@@ -62,6 +64,7 @@ struct LiveRideView: View {
                 if MapsSDK.configured {
                     GoogleMapView(route: nav.route?.points ?? [],
                                   style: PlannerMapStyle(rawValue: styleRaw) ?? .standard,
+                                  traffic: traffic,
                                   followLocation: location.lastLocation)
                         .frame(height: 240)
                         .clipShape(RoundedRectangle(cornerRadius: 16))

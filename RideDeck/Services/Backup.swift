@@ -223,7 +223,7 @@ enum Backup {
         SettingsKey.dashSSID, SettingsKey.dashIP, SettingsKey.dashMode, SettingsKey.dashFPS,
         SettingsKey.dashSafeInset, SettingsKey.dashReplyCommands, SettingsKey.dashHostname,
         SettingsKey.dashAutoConnect, SettingsKey.dashEncoder, SettingsKey.dashVideoKbps,
-        SettingsKey.dashMapTiles, SettingsKey.dashMapTheme, SettingsKey.dashTiles,
+        SettingsKey.dashMapTiles, SettingsKey.dashMapTheme, SettingsKey.dashTraffic, SettingsKey.dashTiles,
         SettingsKey.dashPassword, SettingsKey.dashJoinWiFi, SettingsKey.dashKmFormat,
         SettingsKey.leftHandTraffic,
         SettingsKey.dashLostAlert, SettingsKey.lowRangeKm, SettingsKey.autoBackup, SettingsKey.backupReminder,

@@ -61,6 +61,8 @@ struct DashFrameData {
     var distanceTestLabel: String?
     /// Dark or light map (the dash has a day and a night look).
     var mapTheme: MapTheme = .dark
+    /// Live traffic colours on the map screen.
+    var showTraffic = false
     var accent = UIColor(red: 1.0, green: 0.55, blue: 0.1, alpha: 1)
 }
 
@@ -117,6 +119,11 @@ final class DashRenderer {
     var routePoints: [CLLocationCoordinate2D] = []
     private let lock = NSLock()
     private var pool: CVPixelBufferPool?
+    private let traffic: TrafficTileStore
+
+    init(traffic: TrafficTileStore = .shared) {
+        self.traffic = traffic
+    }
 
     /// Smoothed map view (video frames only), so the map doesn't jump
     /// between north-up and heading-up or between zoom steps.
@@ -384,7 +391,31 @@ final class DashRenderer {
         }
         ctx.restoreGState()
 
-        // 2. Route line
+        // Traffic for the tiles in the picture; empty when it's switched off,
+        // not loaded or too old, and then the map looks as it always did.
+        var trafficTiles: [(dest: CGRect, image: UIImage?)] = []
+        if d.showTraffic {
+            // Always in the same order, so tile seams don't change between frames.
+            var places: [(key: TrafficTileStore.Key, dest: CGRect)] = []
+            let n = 1 << tileZoom
+            for ty in max(0, minY)...min(n - 1, maxY) {
+                for tx in minX...maxX {
+                    let left = CGFloat(tx * 256), top = CGFloat(ty * 256)
+                    let corners = [CGPoint(x: left, y: top), CGPoint(x: left + 256, y: top),
+                                   CGPoint(x: left, y: top + 256), CGPoint(x: left + 256, y: top + 256)].map(screen)
+                    let xs = corners.map(\.x), ys = corners.map(\.y)
+                    guard xs.min()! < full.maxX, xs.max()! > 0, ys.min()! < full.maxY, ys.max()! > 0 else { continue }
+                    places.append((TrafficTileStore.Key(z: tileZoom, x: (tx % n + n) % n, y: ty),
+                                   CGRect(x: left - center.x, y: top - center.y, width: 256, height: 256)))
+                }
+            }
+            let ready = traffic.tiles(places.map(\.key))
+            for place in places {
+                if let image = ready[place.key] { trafficTiles.append((place.dest, image)) }
+            }
+        }
+
+        // 2. Route line (wider under traffic colours, so it shows on both sides)
         if route.count > 1 {
             let path = UIBezierPath()
             var started = false
@@ -397,14 +428,28 @@ final class DashRenderer {
                 }
                 if started { path.addLine(to: p) } else { path.move(to: p); started = true }
             }
-            path.lineWidth = 12
+            // The traffic lines are part of the tiles and grow with the zoom,
+            // so the blue under them has to grow as well.
+            let blueWidth: CGFloat = trafficTiles.isEmpty ? 8 : 14 * max(1, scale)
+            path.lineWidth = blueWidth + 4
             path.lineCapStyle = .round
             path.lineJoinStyle = .round
             UIColor(red: 0.05, green: 0.2, blue: 0.45, alpha: 1).setStroke()
             path.stroke()
-            path.lineWidth = 8
+            path.lineWidth = blueWidth
             UIColor(red: 0.25, green: 0.6, blue: 1.0, alpha: 1).setStroke()
             path.stroke()
+        }
+
+        // Traffic colours over the route line
+        if !trafficTiles.isEmpty {
+            ctx.saveGState()
+            ctx.translateBy(x: anchor.x, y: anchor.y)
+            ctx.rotate(by: -heading)
+            ctx.scaleBy(x: scale, y: scale)
+            ctx.interpolationQuality = .medium
+            for tile in trafficTiles { tile.image?.draw(in: tile.dest) }
+            ctx.restoreGState()
         }
 
         // 3. Rider marker

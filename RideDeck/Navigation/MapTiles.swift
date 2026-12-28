@@ -361,7 +361,7 @@ final class MapTileStore {
         }
     }
 
-    private static func addBundleHeader(_ req: inout URLRequest) {
+    static func addBundleHeader(_ req: inout URLRequest) {
         if let bundleID = Bundle.main.bundleIdentifier {
             req.setValue(bundleID, forHTTPHeaderField: "X-Ios-Bundle-Identifier")
         }
