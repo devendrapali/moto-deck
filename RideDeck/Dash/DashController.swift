@@ -293,6 +293,17 @@ final class DashController: ObservableObject {
         reconnectUntil = nil
     }
 
+    // MARK: Garage values for the Ride stats screen
+
+    /// Odometer and the nearest maintenance item, from SwiftData (main thread).
+    func setGarage(odometerKm: Double?, serviceDueKm: Double?, serviceName: String) {
+        mutate {
+            $0.odometerKm = odometerKm
+            $0.serviceDueKm = serviceDueKm
+            $0.serviceDueName = serviceName
+        }
+    }
+
     // MARK: Fuel range
 
     private static let lowRangeID = "low-range"
@@ -305,6 +316,7 @@ final class DashController: ObservableObject {
         let now = Date()
         let changed = fuelRange?.km != km
         fuelRange = FuelRange(km: km, at: now)
+        mutate { $0.fuelRangeKm = km }
         FuelRange.save(km: km, at: now)
         if changed { log.add("Fuel range \(km) km (from the dash)") }
         checkLowRange(km)
@@ -600,12 +612,14 @@ final class DashController: ObservableObject {
 
     func update(speedKmh: Double, tripKm: Double, rideSeconds: Double, averageKmh: Double,
                 nav: NavSnapshot?, location: CLLocationCoordinate2D?, course: Double,
-                altitude: Double? = nil) {
+                altitude: Double? = nil, climbMeters: Double = 0, topSpeedKmh: Double = 0) {
         let level = UIDevice.current.batteryLevel
         let battery = level < 0 ? 100 : Int(level * 100)
         link?.batteryPercent = battery
         let safeInset = AppSettings.dashSafeInset
         let theme = DashMapTheme.current(at: location)
+        let statsBig = DashStat.chosenBig
+        let statsSmall = DashStat.chosenSmall
         mutate {
             $0.speedKmh = speedKmh
             $0.tripKm = tripKm
@@ -614,6 +628,10 @@ final class DashController: ObservableObject {
             $0.nav = nav
             $0.location = location
             $0.altitude = altitude
+            $0.climbMeters = climbMeters
+            $0.topSpeedKmh = topSpeedKmh
+            $0.statsBig = statsBig
+            $0.statsSmall = statsSmall
             $0.course = course
             $0.phoneBattery = battery
             $0.safeInset = safeInset

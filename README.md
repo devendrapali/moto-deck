@@ -85,7 +85,7 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 - **Dash screens**, switched with the handlebar joystick:
   - Google map with your route: heading-up, zooming with your speed. Small boxes at the bottom right show your altitude and arrival time.
   - Big turn arrow with the distance to the turn.
-  - Speed, time and trip stats.
+  - Ride stats you choose: one big item and up to six small ones from speed, trip, ride time, average and top speed, phone time and battery, fuel range, altitude, climb, distance and arrival time, next stop, odometer and next service (**More → Himalayan dash → Ride stats screen**).
   - Your own photos.
 - **Day and night map:** the dash map can follow sunrise and sunset, like the bike's own auto light/dark mode, or stay dark or light.
 - **Works with the phone locked:** the map along your route is downloaded when navigation starts and kept for 14 days.

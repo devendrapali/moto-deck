@@ -11,8 +11,28 @@ struct NavSnapshot: Equatable {
     var offRoute: Bool
     var arrived: Bool
     var destinationName: String
+    /// The next stop still ahead (the destination on a one-stop route),
+    /// for the dash's Ride stats screen.
+    var nextStopName: String = ""
 
     var eta: Date { Date().addingTimeInterval(remainingSeconds) }
+}
+
+extension NavigationEngine {
+    /// Name of the first stop whose leg hasn't ended yet. A stop sent as
+    /// "lat, lng" without a friendly name shows as "Stop N".
+    static func nextStopName(_ route: PlannedRoute, progress: Double) -> String {
+        var index = max(0, route.stops.count - 1)
+        for (i, end) in route.legEndDistances.enumerated() where end > progress + 35 {
+            index = i
+            break
+        }
+        if index < route.names.count, !route.names[index].isEmpty { return route.names[index] }
+        guard index < route.stops.count else { return route.destinationName }
+        let stop = route.stops[index]
+        let looksLikeCoordinates = stop.allSatisfy { "0123456789.,- ".contains($0) }
+        return looksLikeCoordinates ? "Stop \(index + 1)" : stop
+    }
 }
 
 /// Follows the rider along a Google route: snaps GPS fixes to the route,
@@ -201,7 +221,8 @@ final class NavigationEngine: ObservableObject {
         snapshot = NavSnapshot(maneuver: maneuver, instruction: instruction,
                                distanceToTurn: distanceToTurn, remainingMeters: remaining,
                                remainingSeconds: remainingSeconds, offRoute: offRoute && offRouteCount >= 2,
-                               arrived: arrived, destinationName: route.destinationName)
+                               arrived: arrived, destinationName: route.destinationName,
+                               nextStopName: Self.nextStopName(route, progress: progressMeters))
 
         announce(nextIndex: nextIndex, instruction: instruction, distance: distanceToTurn, speed: speed, arrived: arrived)
 

@@ -60,6 +60,7 @@ struct RootView: View {
         }
         .onOpenURL { model.handleIncoming($0) }
         .overlay(alignment: .top) { shareBanner }
+        .background(DashGarageFeed())
         .alert("Google Maps link", isPresented: Binding(get: { model.shareError != nil },
                                                         set: { if !$0 { model.shareError = nil } })) {
             Button("OK", role: .cancel) {}

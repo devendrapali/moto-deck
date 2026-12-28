@@ -136,6 +136,11 @@ struct DashView: View {
             Picker("Screen", selection: $dash.screen) {
                 ForEach(DashScreen.allCases) { s in Label(s.title, systemImage: s.symbol).tag(s) }
             }
+            NavigationLink {
+                DashStatsSettingsView()
+            } label: {
+                Label("Ride stats screen", systemImage: "speedometer")
+            }
             VStack(alignment: .leading, spacing: 6) {
                 if let preview {
                     Image(uiImage: preview)

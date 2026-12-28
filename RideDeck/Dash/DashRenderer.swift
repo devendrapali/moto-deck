@@ -37,6 +37,17 @@ struct DashFrameData {
     var location: CLLocationCoordinate2D?
     /// GPS altitude in metres (nil when the phone has no good height fix).
     var altitude: Double?
+    // Ride stats screen extras (see DashStat).
+    var climbMeters: Double = 0
+    var topSpeedKmh: Double = 0
+    var fuelRangeKm: Int?
+    /// Bike odometer from the Garage; the current ride is added when the
+    /// app adds rides to the odometer (Settings → automatic odometer).
+    var odometerKm: Double?
+    var serviceDueKm: Double?
+    var serviceDueName = ""
+    var statsBig: DashStat = .speed
+    var statsSmall: [DashStat] = DashStat.defaultSmall
     var course: Double = -1
     var image: UIImage?
     var imageCaption: String = ""
@@ -244,7 +255,9 @@ final class DashRenderer {
 
     private func stat(_ value: String, _ label: String, x: CGFloat, y: CGFloat, width: CGFloat = 120,
                       color: UIColor = .white) {
-        text(value, at: CGPoint(x: x, y: y), size: 26, color: color, align: .center, width: width)
+        // Long values (a stop name) shrink to fit, kept on the same baseline area.
+        let size = fitted(value, size: 26, width: width)
+        text(value, at: CGPoint(x: x, y: y + (26 - size) * 0.6), size: size, color: color, align: .center, width: width)
         text(label, at: CGPoint(x: x, y: y + 30), size: 13, weight: .medium, color: .gray, align: .center, width: width)
     }
 
@@ -516,29 +529,51 @@ final class DashRenderer {
 
     // MARK: Stats screen
 
+    /// Ride stats: one big item on top, then up to 6 small ones – three in
+    /// a row above the dash's turn bubble, up to three more to its right.
+    /// The rider picks the items (More → Himalayan dash → Ride stats screen).
     private func drawStats(_ d: DashFrameData, vp: DashViewport, ctx: CGContext) {
         let cx = DashViewport.center.x
         let top = vp.topY(forWidth: 160)
-        text("\(Int(d.speedKmh.rounded()))", at: CGPoint(x: cx, y: top - 6), size: 72,
-             color: d.accent, align: .center, width: 200)
-        text("km/h", at: CGPoint(x: cx, y: top + 74), size: 14, weight: .medium,
-             color: .gray, align: .center, width: 120)
+        let big = d.statsBig.display(d)
+        let bigWidth: CGFloat = 300
+        text(big.value, at: CGPoint(x: cx, y: top - 6), size: fitted(big.value, size: 72, width: bigWidth),
+             color: d.accent, align: .center, width: bigWidth)
+        text(big.label, at: CGPoint(x: cx, y: top + 74), size: 14, weight: .medium,
+             color: .gray, align: .center, width: 200)
+
+        let items = Array(d.statsSmall.prefix(6))
+        let row1Items = Array(items.prefix(3))
+        let row2Items = Array(items.dropFirst(3))
 
         // Row 1 sits above the dash's turn bubble, row 2 to its right.
         let row1 = min(top + 104, DashViewport.bubble.minY - 50)
         let row1Left = cx - vp.halfWidth(atY: row1) + 8
         let row1Right = vp.maxX(from: row1, to: row1 + 48) - 8
-        let col1 = (row1Right - row1Left) / 3
-        stat(String(format: "%.1f", d.tripKm), "trip km", x: row1Left + col1 * 0.5, y: row1, width: col1)
-        stat(Fmt.duration(d.rideSeconds), "ride time", x: row1Left + col1 * 1.5, y: row1, width: col1)
-        stat(String(format: "%.0f", d.averageKmh), "avg km/h", x: row1Left + col1 * 2.5, y: row1, width: col1)
+        drawStatRow(row1Items, d: d, left: row1Left, right: row1Right, y: row1)
 
         let row2 = row1 + 62
         let row2Left = DashViewport.bubble.maxX + 6
         let row2Right = vp.maxX(from: row2, to: row2 + 48) - 8
-        let col2 = (row2Right - row2Left) / 2
-        stat(Fmt.clock(Date()), "phone time", x: row2Left + col2 * 0.5, y: row2, width: col2)
-        stat("\(d.phoneBattery)%", "phone battery", x: row2Left + col2 * 1.5, y: row2, width: col2)
+        drawStatRow(row2Items, d: d, left: row2Left, right: row2Right, y: row2)
+    }
+
+    private func drawStatRow(_ items: [DashStat], d: DashFrameData, left: CGFloat, right: CGFloat, y: CGFloat) {
+        guard !items.isEmpty else { return }
+        let column: CGFloat = (right - left) / CGFloat(items.count)
+        for (i, item) in items.enumerated() {
+            let shown = item.display(d)
+            let x: CGFloat = left + column * (CGFloat(i) + 0.5)
+            stat(shown.value, shown.label, x: x, y: y, width: column - 14)
+        }
+    }
+
+    /// Largest font size up to `size` that fits `string` in `width`.
+    private func fitted(_ string: String, size: CGFloat, width: CGFloat, weight: UIFont.Weight = .bold) -> CGFloat {
+        let font = UIFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+        let measured: CGFloat = (string as NSString).size(withAttributes: [.font: font]).width
+        guard measured > width, measured > 0 else { return size }
+        return max(12, floor(size * width / measured))
     }
 
     // MARK: Images screen

@@ -36,6 +36,8 @@ enum SettingsKey {
     /// Last fuel range heard from the dash, and when (state, not in backups).
     static let lastFuelRange = "lastFuelRangeKm"
     static let lastFuelRangeAt = "lastFuelRangeAt"
+    static let dashStatsBig = "dashStatsBig"           // DashStat raw value
+    static let dashStatsSmall = "dashStatsSmall"       // comma list of DashStat raw values
     static let autoBackup = "autoBackup"               // AutoBackup.Frequency raw value
     static let backupReminder = "backupReminder"       // AutoBackup.Frequency raw value
     static let lastAutoBackup = "lastAutoBackupDate"   // state, not in backups

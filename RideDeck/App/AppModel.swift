@@ -187,7 +187,8 @@ final class AppModel: ObservableObject {
                     averageKmh: recorder.averageSpeedKmh, nav: snapshot,
                     location: location?.coordinate,
                     course: recorder.lastCourse >= 0 ? recorder.lastCourse : (location.flatMap(Geo.reliableCourse) ?? -1),
-                    altitude: location.flatMap(Self.dashAltitude))
+                    altitude: location.flatMap(Self.dashAltitude),
+                    climbMeters: recorder.elevationGain, topSpeedKmh: recorder.maxSpeedKmh)
 
         if recorder.isRecording {
             live.update(RideActivityAttributes.ContentState(
