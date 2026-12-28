@@ -13,8 +13,10 @@ struct DashStatsSettingsView: View {
     var body: some View {
         List {
             Section {
-                Picker("Big item", selection: $big) {
-                    ForEach(DashStat.allCases) { Text($0.title).tag($0.rawValue) }
+                NavigationLink {
+                    BigStatPicker(big: $big)
+                } label: {
+                    LabeledContent("Big item", value: DashStat(rawValue: big)?.title ?? DashStat.defaultBig.title)
                 }
             } footer: {
                 Text("Shown large at the top. The dash already shows your speed below the picture, so you could use this spot for something else, such as fuel range.")
@@ -66,5 +68,32 @@ struct DashStatsSettingsView: View {
 
     private func save(_ list: [DashStat]) {
         smallList = list.prefix(DashStat.maxSmall).map(\.rawValue).joined(separator: ",")
+    }
+}
+
+/// The big item, as plain rows with a tick (not a pop-up menu: the menu kept
+/// jumping back to the top while the dash page refreshed, 2026-12-28).
+private struct BigStatPicker: View {
+    @Binding var big: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            ForEach(DashStat.allCases) { item in
+                Button {
+                    big = item.rawValue
+                    dismiss()
+                } label: {
+                    HStack {
+                        Text(item.title).foregroundStyle(.primary)
+                        Spacer()
+                        if big == item.rawValue {
+                            Image(systemName: "checkmark").foregroundStyle(.tint)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Big item")
     }
 }

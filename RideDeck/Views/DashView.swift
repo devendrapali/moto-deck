@@ -30,6 +30,9 @@ struct DashView: View {
     @State private var captionFor: DashImage?
     @State private var captionText = ""
     private let previewTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    /// The preview only refreshes while this page is on screen: refreshing it
+    /// under a pushed page made that page's menus jump (2026-12-28).
+    @State private var onScreen = false
 
     var body: some View {
         List {
@@ -92,10 +95,12 @@ struct DashView: View {
         }
         .navigationTitle("Himalayan dash")
         .onAppear {
+            onScreen = true
             preview = dash.previewImage()
             tileCacheText = MapTileStore.shared.cacheSizeText()
         }
-        .onReceive(previewTimer) { _ in preview = dash.previewImage() }
+        .onReceive(previewTimer) { _ in if onScreen { preview = dash.previewImage() } }
+        .onDisappear { onScreen = false }
         .alert("Caption", isPresented: Binding(get: { captionFor != nil }, set: { if !$0 { captionFor = nil } })) {
             TextField("Caption", text: $captionText)
             Button("Save") { captionFor?.caption = captionText; captionFor = nil }
