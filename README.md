@@ -238,7 +238,7 @@ The app has five tabs: **Home, Ride, Garage, Trips, More**.
 2. Allow **Location**. Choose **Always** so rides and the dash keep working with the phone locked.
 3. Allow **Notifications** for maintenance and document reminders, and for the alert when the dash connection drops.
 4. Add your Google key in **More → Settings** (see [above](#set-up-your-google-maps-api-key)).
-5. In **Garage**, tap your bike and enter the current **odometer** reading.
+5. In **Garage**, tap your bike and enter the current **odometer** reading, or tap **Scan odometer from the dash** and take a photo of the dash: the number after "ODO" is read on the phone (no internet) and you confirm it before it is saved.
 
 ### Navigate somewhere
 1. Open the **Ride** tab.

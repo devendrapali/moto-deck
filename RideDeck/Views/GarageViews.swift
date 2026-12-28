@@ -61,6 +61,7 @@ struct GarageView: View {
 
 struct BikeEditView: View {
     @Bindable var bike: Bike
+    @State private var scanning = false
 
     var body: some View {
         Form {
@@ -68,6 +69,9 @@ struct BikeEditView: View {
                 TextField("Name", text: $bike.name)
                 TextField("Model", text: $bike.modelName)
                 DecimalField(title: "Odometer", value: $bike.odometerKm, suffix: "km")
+                Button { scanning = true } label: {
+                    Label("Scan odometer from the dash", systemImage: "camera.viewfinder")
+                }
                 DecimalField(title: "Fuel tank", value: $bike.tankLiters, suffix: "L")
             }
             Section {
@@ -79,6 +83,7 @@ struct BikeEditView: View {
             }
         }
         .navigationTitle("Bike")
+        .sheet(isPresented: $scanning) { OdometerScanView(bike: bike) }
     }
 }
 

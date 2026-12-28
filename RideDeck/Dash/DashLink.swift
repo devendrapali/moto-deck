@@ -420,7 +420,10 @@ final class DashLink {
             for seg in K1G.segments(data) {
                 let key = K1G.hex2(Int(seg.type)) + "." + K1G.hex2(Int(seg.sub))
                 counts[key, default: 0] += 1
-                if seg.type != 0x09 || counts[key, default: 0] <= 3 {
+                if seg.type == 0x0F {
+                    // Secure segments in full (they were cut at 32 bytes).
+                    log.add("RX from \(from): \(seg.hex)")
+                } else if seg.type != 0x09 || counts[key, default: 0] <= 3 {
                     log.add("RX from \(from): \(String(seg.hex.prefix(64)))")
                 }
                 handle(seg)
@@ -442,6 +445,10 @@ final class DashLink {
         }
         if seg.type == 0x07 {
             handleAuth(seg)
+            return
+        }
+        if seg.type == 0x0F {
+            noteSecure(seg)
             return
         }
         if hex.hasPrefix("09060001") && hex.hasSuffix("55") {
@@ -470,6 +477,22 @@ final class DashLink {
             sendHex(reply)
             return
         }
+    }
+
+    // MARK: Secure data (research, read-only)
+
+    /// Each distinct 0x0F segment is tried with the session key once per
+    /// link; the results go to the log. Nothing is sent back.
+    private var secureSeen: Set<String> = []
+
+    private func noteSecure(_ seg: DashSegment) {
+        guard !secureSeen.contains(seg.hex), secureSeen.count < 40 else { return }
+        secureSeen.insert(seg.hex)
+        guard let key = aesKey else {
+            log.add("Secure segment before the session key was sent – can't decode")
+            return
+        }
+        for line in DashSecure.attempts(segment: seg, key: key) { log.add(line) }
     }
 
     // MARK: Dash restart detection
@@ -552,6 +575,9 @@ final class DashLink {
             keySent = true
             send(K1G.sessionKeyPacket(ciphertext: ct))
             log.add("Sent session key")
+            // Research: lets a saved log decode the dash's secure 0x0F data.
+            // A new random key every connection; it only matters for this link.
+            log.add("Session key (for decoding dash data): \(K1G.hex(aesKey!))")
         } catch {
             log.add("RSA error: \(error.localizedDescription)")
         }
