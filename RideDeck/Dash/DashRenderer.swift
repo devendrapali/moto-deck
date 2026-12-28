@@ -593,12 +593,29 @@ final class DashRenderer {
         image.draw(in: CGRect(x: full.midX - size.width / 2, y: full.midY - size.height / 2,
                               width: size.width, height: size.height))
         if !d.imageCaption.isEmpty {
-            let left = DashViewport.bubble.maxX + 6
-            let right = vp.maxX(from: 246, to: 282) - 6
-            panel(CGRect(x: left, y: 246, width: right - left, height: 34), ctx: ctx, alpha: 0.6)
-            text(d.imageCaption, at: CGPoint(x: (left + right) / 2, y: 251), size: 19,
-                 align: .center, width: right - left - 16)
+            drawCaption(d.imageCaption, vp: vp, ctx: ctx)
         }
+    }
+
+    /// Caption at the bottom, between the dash's turn bubble and the round
+    /// edge: a square-cornered dark box just around the text (padding 12 × 6).
+    private func drawCaption(_ caption: String, vp: DashViewport, ctx: CGContext) {
+        let size: CGFloat = 19
+        let padX: CGFloat = 12, padY: CGFloat = 6
+        let left = DashViewport.bubble.maxX + 6
+        let right = vp.maxX(from: 246, to: 282) - 6
+        let font = UIFont.monospacedDigitSystemFont(ofSize: size, weight: .bold)
+        let measured: CGFloat = ceil((caption as NSString).size(withAttributes: [.font: font]).width)
+        let textWidth: CGFloat = min(measured, right - left - padX * 2)
+        let boxWidth: CGFloat = textWidth + padX * 2
+        let boxHeight: CGFloat = ceil(font.lineHeight) + padY * 2
+        let midX: CGFloat = (left + right) / 2
+        let box = CGRect(x: midX - boxWidth / 2, y: 280 - boxHeight, width: boxWidth, height: boxHeight)
+        ctx.saveGState()
+        ctx.setFillColor(UIColor(white: 0, alpha: 0.6).cgColor)
+        ctx.fill(box)
+        ctx.restoreGState()
+        text(caption, at: CGPoint(x: midX, y: box.minY + padY - 1), size: size, align: .center, width: textWidth + 2)
     }
 
     /// Draws a big turn arrow inside `box`.

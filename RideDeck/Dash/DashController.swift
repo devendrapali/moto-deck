@@ -662,21 +662,12 @@ final class DashController: ObservableObject {
                        nav.remainingMeters / 1000, here))
     }
 
-    func setImages(_ list: [(Data, String)]) {
-        let target = DashRenderer.size
-        // Crop each picture to fill the whole dash frame (no black bars).
-        let prepared: [(UIImage, String)] = list.compactMap { data, caption in
+    func setImages(_ list: [(Data, String, DashImageCrop)]) {
+        // Each picture cut to the 526×300 frame with the rider's zoom and
+        // position (default: fills the frame, centred).
+        let prepared: [(UIImage, String)] = list.compactMap { data, caption, crop in
             guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
-            let scale = max(target.width / image.size.width, target.height / image.size.height)
-            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            let origin = CGPoint(x: (target.width - size.width) / 2, y: (target.height - size.height) / 2)
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            format.opaque = true
-            let filled = UIGraphicsImageRenderer(size: target, format: format).image { _ in
-                image.draw(in: CGRect(origin: origin, size: size))
-            }
-            return (filled, caption)
+            return (crop.render(image), caption)
         }
         images = prepared
         if imageIndex >= images.count { imageIndex = 0 }

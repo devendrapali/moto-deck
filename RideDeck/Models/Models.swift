@@ -392,11 +392,24 @@ final class DashImage {
     var createdAt: Date
     var caption: String
     @Attribute(.externalStorage) var imageData: Data?
+    /// Zoom and position on the dash (`DashImageCrop`). Optional so older
+    /// installs migrate without changes; nil = fill the frame, centred.
+    var cropZoom: Double?
+    var cropX: Double?
+    var cropY: Double?
 
     init(imageData: Data?, caption: String = "") {
         self.createdAt = Date()
         self.caption = caption
         self.imageData = imageData
+        self.cropZoom = nil
+        self.cropX = nil
+        self.cropY = nil
+    }
+
+    var crop: DashImageCrop {
+        get { DashImageCrop(zoom: cropZoom ?? 1, centerX: cropX ?? 0.5, centerY: cropY ?? 0.5) }
+        set { cropZoom = newValue.zoom; cropX = newValue.centerX; cropY = newValue.centerY }
     }
 }
 

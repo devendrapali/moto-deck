@@ -67,7 +67,9 @@ struct RootView: View {
         } message: {
             Text(model.shareError ?? "")
         }
-        .onChange(of: dashImages.map(\.caption)) { _, _ in pushImages() }
+        .onChange(of: dashImages.map { "\($0.caption)|\($0.cropZoom ?? 1)|\($0.cropX ?? 0.5)|\($0.cropY ?? 0.5)" }) { _, _ in
+            pushImages()
+        }
         .sheet(isPresented: Binding(get: { acceptedTerms < AppInfo.termsVersion }, set: { _ in })) {
             DisclaimerSheet { acceptedTerms = AppInfo.termsVersion }
         }
@@ -130,7 +132,7 @@ struct RootView: View {
 
     private func pushImages() {
         dash.setImages(dashImages.compactMap { image in
-            image.imageData.map { ($0, image.caption) }
+            image.imageData.map { ($0, image.caption, image.crop) }
         })
     }
 }

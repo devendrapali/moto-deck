@@ -28,6 +28,7 @@ struct DashView: View {
 
     @State private var preview: UIImage?
     @State private var captionFor: DashImage?
+    @State private var cropFor: DashImage?
     @State private var captionText = ""
     private let previewTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     /// The preview only refreshes while this page is on screen: refreshing it
@@ -100,8 +101,9 @@ struct DashView: View {
             preview = dash.previewImage()
             tileCacheText = MapTileStore.shared.cacheSizeText()
         }
-        .onReceive(previewTimer) { _ in if onScreen { preview = dash.previewImage() } }
+        .onReceive(previewTimer) { _ in if onScreen && cropFor == nil { preview = dash.previewImage() } }
         .onDisappear { onScreen = false }
+        .sheet(item: $cropFor) { image in DashImageCropView(image: image) }
         .alert("Caption", isPresented: Binding(get: { captionFor != nil }, set: { if !$0 { captionFor = nil } })) {
             TextField("Caption", text: $captionText)
             Button("Save") { captionFor?.caption = captionText; captionFor = nil }
@@ -165,12 +167,18 @@ struct DashView: View {
             ForEach(images) { image in
                 HStack {
                     if let data = image.imageData, let ui = UIImage(data: data) {
-                        Image(uiImage: ui).resizable().scaledToFill()
-                            .frame(width: 88, height: 50).clipShape(RoundedRectangle(cornerRadius: 6))
+                        Button { cropFor = image } label: {
+                            Image(uiImage: ui).resizable().scaledToFill()
+                                .frame(width: 88, height: 50).clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                        .buttonStyle(.borderless)
                     }
                     Text(image.caption.isEmpty ? "No caption" : image.caption)
                         .foregroundStyle(image.caption.isEmpty ? .secondary : .primary)
                     Spacer()
+                    Button { cropFor = image } label: { Image(systemName: "crop") }
+                        .buttonStyle(.borderless)
+                        .padding(.trailing, 8)
                     Button {
                         captionFor = image
                         captionText = image.caption
@@ -190,7 +198,7 @@ struct DashView: View {
         } header: {
             Text("My images")
         } footer: {
-            Text("Shown on the \"My images\" screen. Press the joystick down to flip through them.")
+            Text("Shown on the \"My images\" screen. Tap a picture (or the crop button) to zoom and move it, so the right part shows on the round screen. Press the joystick down to flip through them.")
         }
     }
 
