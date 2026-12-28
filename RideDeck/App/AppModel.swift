@@ -139,9 +139,10 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Ends the ride and saves it. Returns the saved ride.
+    /// Ends the ride and saves it (or throws it away with `save: false`).
+    /// Returns the saved ride.
     @discardableResult
-    func stopRide(context: ModelContext, bike: Bike?, maintenance: [MaintenanceItem]) -> Ride? {
+    func stopRide(context: ModelContext, bike: Bike?, maintenance: [MaintenanceItem], save: Bool = true) -> Ride? {
         let destination = activeStops.last ?? ""
         nav.stop()
         dash.disconnect()
@@ -149,6 +150,7 @@ final class AppModel: ObservableObject {
         activeStops = []
         activeQueries = []
         guard let draft = recorder.finish(destination: destination) else { return nil }
+        guard save else { return nil }                        // rider chose "End without saving"
         guard draft.distanceMeters > 50 else { return nil }   // ignore accidental starts
 
         let ride = Ride(title: Self.title(for: draft), startDate: draft.startDate, endDate: draft.endDate,

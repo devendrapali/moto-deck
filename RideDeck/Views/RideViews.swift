@@ -95,10 +95,18 @@ struct LiveRideView: View {
             }
         }
         .sheet(isPresented: $showSOS) { NavigationStack { SOSView() } }
-        .confirmationDialog("End this ride?", isPresented: $confirmStop, titleVisibility: .visible) {
-            Button("End and save ride", role: .destructive) {
+        // A centred alert (a confirmation dialog popped up at the top of the
+        // screen, out of reach – owner, 2026-12-28).
+        .alert("End this ride?", isPresented: $confirmStop) {
+            Button("Save and end ride") {
                 model.stopRide(context: context, bike: bikes.first, maintenance: maintenance)
             }
+            Button("End without saving", role: .destructive) {
+                model.stopRide(context: context, bike: bikes.first, maintenance: maintenance, save: false)
+            }
+            Button("Keep riding", role: .cancel) {}
+        } message: {
+            Text("\"End without saving\" throws this ride away: it won't be in your rides and its km won't be added to the odometer.")
         }
     }
 
