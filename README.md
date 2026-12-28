@@ -68,6 +68,7 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 ## Features
 
 ### Navigation
+
 - **Plan on a Google map:**
   - Tap anywhere, or tap a place, to set the destination.
   - Long-press to add stops, drag pins to move them, or search for a place.
@@ -81,6 +82,7 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 - **Google Maps hand-off:** record your ride in Moto Deck while the Google Maps app does the navigating.
 
 ### Himalayan 450 Tripper dash (experimental)
+
 - Pairs with the Tripper TFT over the bike's Wi-Fi and streams a picture to it.
 - **Dash screens**, switched with the handlebar joystick:
   - Google map with your route: heading-up, zooming with your speed. Small boxes at the bottom right show your altitude and arrival time.
@@ -93,6 +95,7 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 - **Fuel range:** the range the dash shows appears on the Home screen (**Fuel range (dash)** tile) and in More → Himalayan dash, with a notification when it falls below a limit you choose (40 km by default).
 
 ### Riding
+
 - **Ride log:** distance, time, speeds and the track on a Google map with start and finish pins. Export as GPX.
 - **Elevation:** a height profile for every ride, with highest and lowest point, climb and descent.
 - **Ride card:** a ready-to-share picture of a ride (route, numbers, height profile, your photo) for Instagram, WhatsApp and the like.
@@ -100,17 +103,20 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 - **Ride Mode:** an optional black screen that saves battery while the app keeps working.
 
 ### Garage
+
 - **Maintenance plan** with km and time intervals and reminders. It starts with the items from the Himalayan 450 owner's manual; every interval can be changed.
 - **Service history:** date, odometer, workshop, cost and notes.
 - **Fuel log** with km/L between full-tank fills.
 - **Expenses and spending summary** for the last 6 and 12 months.
 
 ### Trips, documents and safety
+
 - **Trip planner:** save multi-stop trips and ride them later. Save a route straight from the planner (**Save as trip**) and see it on a map with its stops, distance and riding time.
 - **Document wallet:** licence, bluebook, insurance and more, with expiry reminders and an optional Face ID lock.
 - **Emergency SOS:** hold the button to text your Google Maps location to your emergency contacts. One-tap emergency calls; Nepal's numbers (Police 100, Ambulance 102, Traffic Police 103) are set by default and can be changed to any country's.
 
 ### Also
+
 - **Backup and restore:** all your data in one file you keep in iCloud Drive, Google Drive or anywhere else. Automatic backups on the phone (daily, weekly or monthly), and a reminder to save a copy somewhere else.
 - **Custom home screen:** your own header photo, rider and bike name, a bike badge and tiles you choose.
 - **Any motorcycle:** bike name, model, tank size, maintenance items and intervals are all editable. Without a Tripper dash, turn off **Settings → Royal Enfield Tripper dash** to hide the dash parts.
@@ -163,13 +169,13 @@ Moto Deck uses **your own** Google key, so you stay in control of it and of any 
 1. Go to <https://console.cloud.google.com> and create a project. Google asks for a billing account; the free trial works.
 2. In **APIs & Services → Library**, enable these five APIs:
 
-   | API | Used for |
-   |---|---|
-   | **Maps SDK for iOS** | the maps in the app |
-   | **Routes API** | routes and rerouting |
-   | **Map Tiles API** | the map on the dash |
-   | **Places API (New)** | place search |
-   | **Geocoding API** | names for dropped pins |
+   | API                  | Used for               |
+   | -------------------- | ---------------------- |
+   | **Maps SDK for iOS** | the maps in the app    |
+   | **Routes API**       | routes and rerouting   |
+   | **Map Tiles API**    | the map on the dash    |
+   | **Places API (New)** | place search           |
+   | **Geocoding API**    | names for dropped pins |
 
 3. In **APIs & Services → Credentials**, choose **Create credentials → API key**.
 4. Edit the key. Under **API restrictions**, choose **Restrict key** and tick the five APIs above.
@@ -186,13 +192,13 @@ After replacing a saved key, close the app fully and open it again.
 
 For one rider, normally **no**. Enabling the APIs costs nothing; Google charges per request, and each API has a free amount every month:
 
-| API | Free each month* | Typical use for one rider |
-|---|---|---|
-| Maps SDK for iOS (maps in the app) | unlimited | – |
-| Routes API | 10,000 requests | tens to a few hundred |
-| Map Tiles API (2D) | 100,000 tiles | about 400 per 50 km route, cached for 14 days |
-| Geocoding API | 10,000 requests | a few per ride |
-| Places API (New) text search | 5,000 requests | a few per ride |
+| API                                | Free each month\* | Typical use for one rider                     |
+| ---------------------------------- | ----------------- | --------------------------------------------- |
+| Maps SDK for iOS (maps in the app) | unlimited         | –                                             |
+| Routes API                         | 10,000 requests   | tens to a few hundred                         |
+| Map Tiles API (2D)                 | 100,000 tiles     | about 400 per 50 km route, cached for 14 days |
+| Geocoding API                      | 10,000 requests   | a few per ride                                |
+| Places API (New) text search       | 5,000 requests    | a few per ride                                |
 
 \* From Google's March 2025 price list. Free amounts and prices are set by Google and can change; see [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/overview).
 
@@ -217,14 +223,14 @@ You are responsible for your Google account, your key and any charges.
 
 **Dash settings:**
 
-| Setting | When to change it |
-|---|---|
-| **Map look** | Auto follows sunrise and sunset; or choose Dark or Light. |
-| **Video encoder** | **Software** (default) keeps working with the phone locked. Hardware uses less battery, but iOS stops it when the phone is locked. |
-| **Frame rate / Video quality** | Lower them if the picture stutters. |
-| **Connection** | Automatic uses a direct connection. Try Broadcast only if pairing never starts. |
-| **Google map on the dash** | Turn off to use a plain route sketch without downloading map tiles. |
-| **Low fuel range alert** | 40 km by default; set 0 to turn it off. One notification when the dash's range falls to that limit, armed again after refuelling. |
+| Setting                          | When to change it                                                                                                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Map look**                     | Auto follows sunrise and sunset; or choose Dark or Light.                                                                                                           |
+| **Video encoder**                | **Software** (default) keeps working with the phone locked. Hardware uses less battery, but iOS stops it when the phone is locked.                                  |
+| **Frame rate / Video quality**   | Lower them if the picture stutters.                                                                                                                                 |
+| **Connection**                   | Automatic uses a direct connection. Try Broadcast only if pairing never starts.                                                                                     |
+| **Google map on the dash**       | Turn off to use a plain route sketch without downloading map tiles.                                                                                                 |
+| **Low fuel range alert**         | 40 km by default; set 0 to turn it off. One notification when the dash's range falls to that limit, armed again after refuelling.                                   |
 | **Alert me when the dash drops** | On by default. If the dash connection is lost for 30 seconds while you're navigating and moving, a lock-screen notification tells you. Needs notifications allowed. |
 
 ---
@@ -234,6 +240,7 @@ You are responsible for your Google account, your key and any charges.
 The app has five tabs: **Home, Ride, Garage, Trips, More**.
 
 ### First launch
+
 1. Read and accept the disclaimer.
 2. Allow **Location**. Choose **Always** so rides and the dash keep working with the phone locked.
 3. Allow **Notifications** for maintenance and document reminders, and for the alert when the dash connection drops.
@@ -241,6 +248,7 @@ The app has five tabs: **Home, Ride, Garage, Trips, More**.
 5. In **Garage**, tap your bike and enter the current **odometer** reading, or tap **Scan odometer from the dash** and take a photo of the dash: the number after "ODO" is read on the phone (no internet) and you confirm it before it is saved.
 
 ### Navigate somewhere
+
 1. Open the **Ride** tab.
 2. Set the destination: tap the map, tap a place, use **Search**, tap a saved place, or share a place from the Google Maps app.
 3. Check the distance and time, and leave **Show on Himalayan dash** on if you're connected to the bike.
@@ -250,27 +258,33 @@ The app has five tabs: **Home, Ride, Garage, Trips, More**.
 Start navigation while you still have mobile data, so the map along the route can be downloaded.
 
 ### Saved places
+
 - Tap ☆ next to a destination to save it.
 - Manage them in **More → Saved places**: open, rename, reorder or delete.
 
 ### Ride without signal (offline trips)
+
 1. In **Trips**, create the trip with its stops.
 2. While you still have signal (ideally on Wi-Fi, from where the trip starts), open it and tap **Save for offline riding**.
 3. The app saves the route and its turns. With the dash on, it then offers to download the dash map along the route in day and night looks, showing how many map tiles that uses first.
 4. On the day, tap **Ride it now**. If there's no signal, the saved route is used. Guidance picks up wherever you join the route, and continues when you come back to it after a detour.
+
 - Rerouting needs signal. Map tiles are kept for 14 days, so save shortly before the trip; the trip shows how much of the map is on the phone and until when.
 
 ### Elevation and ride cards
+
 - Open a ride in **More → Ride history** to see its height profile, highest point, climb and descent.
 - Tap the picture button at the top right for a **ride card** to share or save to Photos. Its background is your Home header photo.
 
 ### Garage, documents and SOS
+
 - **Garage → All maintenance items:** tap an item to set its km and day intervals and when it was last done. Swipe right to mark it done today.
 - **Garage → Fuel log / Other expenses:** tick **Filled to the top** on full fills for accurate km/L.
 - **More → Document wallet:** scan or add documents and set expiry dates for reminders.
 - **More → Emergency SOS:** add your emergency contacts once. In an emergency, hold the SOS button. Change the emergency numbers to your country's if you're not in Nepal.
 
 ### Back up your data
+
 - **More → Backup & restore → Create backup file**, then save the file to iCloud Drive, Google Drive or send it to yourself.
 - To restore (for example after reinstalling), pick the file under **Restore from a backup file**. It replaces everything in the app, and shows what's in the file first.
 - The Google API key isn't in the backup; paste it again in Settings. The file contains your documents, so keep it private.
@@ -289,21 +303,21 @@ Start navigation while you still have mobile data, so the map along the route ca
 
 ## Troubleshooting
 
-| Problem | Fix |
-|---|---|
-| The map is grey with no roads, but routes work | Enable **Maps SDK for iOS** for the key (and tick it in the key's API restrictions). Close and reopen the app. |
-| Dropped pins show coordinates instead of a name | Enable the **Geocoding API**. |
-| Search finds nothing | Enable **Places API (New)**. |
-| The dash map is blank but the route line shows | Enable the **Map Tiles API**, and start navigation while you have mobile data. |
-| "car route" is shown | Google has no two-wheeler routing in some countries (including Nepal), so car routing is used. |
-| Everything Google stopped after adding an iOS app restriction | The bundle ID doesn't match. Copy the **App bundle ID** from More → Settings into the restriction. |
-| Moto Deck isn't in the Google Maps share sheet | Tap **More** at the end of the share sheet's app row and turn on Moto Deck. Or copy the link and use **Paste Google Maps link** in the planner. |
-| The dash shows no picture | Check that the Wi-Fi name is exact and Local Network access is allowed. Then share **Dash → Connection log** when reporting the problem. |
-| The dash says "iPhone disconnected" during a ride | The phone has left the dash Wi-Fi, often for a known hotspot nearby. At your next stop, open iPhone **Settings → Wi-Fi** and pick the dash network; Moto Deck reconnects by itself within a few seconds. Turn off **Auto-Join** for hotspots along your route. If it keeps happening, share the ride's log from **Dash → Tests & logs → Saved logs**. |
-| The app stopped opening after 7 days | The free Apple ID signing expired. Refresh it in Sideloadly; your data is kept. |
-| Offline trip says the stops changed | The trip was edited after saving. Tap **Save again from here** while you have signal. |
-| Offline trip shows less than 100 % map | Some tiles expired (after 14 days) or failed. Tap **Save again from here** with signal; only missing tiles are downloaded. |
-| No elevation on a ride | The phone recorded no heights for it (very short ride or weak GPS). |
+| Problem                                                       | Fix                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The map is grey with no roads, but routes work                | Enable **Maps SDK for iOS** for the key (and tick it in the key's API restrictions). Close and reopen the app.                                                                                                                                                                                                                                        |
+| Dropped pins show coordinates instead of a name               | Enable the **Geocoding API**.                                                                                                                                                                                                                                                                                                                         |
+| Search finds nothing                                          | Enable **Places API (New)**.                                                                                                                                                                                                                                                                                                                          |
+| The dash map is blank but the route line shows                | Enable the **Map Tiles API**, and start navigation while you have mobile data.                                                                                                                                                                                                                                                                        |
+| "car route" is shown                                          | Google has no two-wheeler routing in some countries (including Nepal), so car routing is used.                                                                                                                                                                                                                                                        |
+| Everything Google stopped after adding an iOS app restriction | The bundle ID doesn't match. Copy the **App bundle ID** from More → Settings into the restriction.                                                                                                                                                                                                                                                    |
+| Moto Deck isn't in the Google Maps share sheet                | Tap **More** at the end of the share sheet's app row and turn on Moto Deck. Or copy the link and use **Paste Google Maps link** in the planner.                                                                                                                                                                                                       |
+| The dash shows no picture                                     | Check that the Wi-Fi name is exact and Local Network access is allowed. Then share **Dash → Connection log** when reporting the problem.                                                                                                                                                                                                              |
+| The dash says "iPhone disconnected" during a ride             | The phone has left the dash Wi-Fi, often for a known hotspot nearby. At your next stop, open iPhone **Settings → Wi-Fi** and pick the dash network; Moto Deck reconnects by itself within a few seconds. Turn off **Auto-Join** for hotspots along your route. If it keeps happening, share the ride's log from **Dash → Tests & logs → Saved logs**. |
+| The app stopped opening after 7 days                          | The free Apple ID signing expired. Refresh it in Sideloadly; your data is kept.                                                                                                                                                                                                                                                                       |
+| Offline trip says the stops changed                           | The trip was edited after saving. Tap **Save again from here** while you have signal.                                                                                                                                                                                                                                                                 |
+| Offline trip shows less than 100 % map                        | Some tiles expired (after 14 days) or failed. Tap **Save again from here** with signal; only missing tiles are downloaded.                                                                                                                                                                                                                            |
+| No elevation on a ride                                        | The phone recorded no heights for it (very short ride or weak GPS).                                                                                                                                                                                                                                                                                   |
 
 ---
 
@@ -312,6 +326,7 @@ Start navigation while you still have mobile data, so the map along the route ca
 **Tested on a Himalayan 450:** pairing with the dash, video streaming, the Google map, photos and trip stats on the dash, navigation with the phone locked, turn icons (16 kinds of turn, including roundabout exits) with the correct left/right on real routes, the distance to the next turn, and the correct dash clock.
 
 **Known limits:**
+
 - Behaviour may change with new dash firmware.
 - The phone can occasionally leave the dash Wi-Fi mid-ride. Moto Deck notifies you and reconnects once the phone is back on the dash network. More testing is under way.
 
@@ -354,7 +369,7 @@ The same terms are shown in the app (**More → Disclaimer & privacy**) and must
 
 By installing or using Moto Deck you accept these terms. If you don't agree, don't use the app.
 
-*Last updated: 21 December 2026.*
+_Last updated: 21 December 2026._
 
 ---
 
@@ -395,6 +410,7 @@ project.yml           XcodeGen fallback for the Xcode project
 ## Developer and support
 
 **Devendra Pali**
+
 - Website: <https://devendrapali.com.np/>
 - GitHub: <https://github.com/devendrapali/>
 - Project: <https://github.com/devendrapali/moto-deck/>
