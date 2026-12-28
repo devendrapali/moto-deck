@@ -74,7 +74,7 @@ struct SavedRoute: Codable {
 /// request) and, for the dash, the map tiles along it in both looks.
 enum OfflineTrip {
     /// Tiles are kept this long (same as the normal map cache), then deleted.
-    static let keepDays = 14
+    static var keepDays: Int { AppSettings.mapKeepDays }
     /// Tiles per look: enough for about 2,000 km (≈ 5–6 tiles per km per look).
     static let tileLimit = 12_000
 

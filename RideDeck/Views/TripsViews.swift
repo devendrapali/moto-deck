@@ -9,22 +9,33 @@ struct TripsView: View {
     @State private var creating = false
     @State private var demoPath = DemoScreen.path(forTab: 3)
 
+    /// Today and later, soonest first.
+    private var upcoming: [Trip] {
+        let today = Calendar.current.startOfDay(for: Date())
+        return trips.filter { $0.plannedDate >= today }
+    }
+    /// Before today, most recent first.
+    private var past: [Trip] {
+        let today = Calendar.current.startOfDay(for: Date())
+        return trips.filter { $0.plannedDate < today }.reversed()
+    }
+
+    private func rows(_ list: [Trip]) -> some View {
+        ForEach(list) { trip in
+            NavigationLink { TripDetailView(trip: trip) } label: { TripRow(trip: trip) }
+        }
+        .onDelete { idx in for i in idx { context.delete(list[i]) } }
+    }
+
     var body: some View {
         NavigationStack(path: $demoPath) {
             List {
-                ForEach(trips) { trip in
-                    NavigationLink { TripDetailView(trip: trip) } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(trip.name).font(.headline)
-                            Text("\(trip.plannedDate.formatted(date: .abbreviated, time: .omitted)) · \(trip.stops.count) stops")
-                                .font(.caption).foregroundStyle(.secondary)
-                            if let last = trip.stopNameList.last {
-                                Text("→ \(last)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                        }
-                    }
+                if !upcoming.isEmpty {
+                    Section("Upcoming") { rows(upcoming) }
                 }
-                .onDelete { idx in for i in idx { context.delete(trips[i]) } }
+                if !past.isEmpty {
+                    Section("Past") { rows(past) }
+                }
             }
             .overlay {
                 if trips.isEmpty {
@@ -271,6 +282,9 @@ struct TripDetailView: View {
             if let offlineMessage {
                 Text(offlineMessage).font(.footnote).foregroundStyle(.secondary)
             }
+            if hasDash && AppSettings.dashMapTiles {
+                MapKeepDaysPicker { Task { await refreshMapReady() } }
+            }
         } header: {
             Text("Offline (no signal)")
         } footer: {
@@ -434,5 +448,21 @@ struct TripEditView: View {
         guard !s.isEmpty else { return }
         stops.append(EditStop(text: s, query: s, name: s))
         newStop = ""
+    }
+}
+
+/// "Keep downloaded map": 7, 14 or 30 days (`SettingsKey.mapKeepDays`).
+/// Older tiles are deleted the next time the app starts.
+struct MapKeepDaysPicker: View {
+    var onChange: () -> Void = {}
+    @AppStorage(SettingsKey.mapKeepDays) private var days = 14
+
+    var body: some View {
+        Picker("Keep downloaded map", selection: $days) {
+            Text("7 days").tag(7)
+            Text("14 days").tag(14)
+            Text("30 days").tag(30)
+        }
+        .onChange(of: days) { _, _ in onChange() }
     }
 }

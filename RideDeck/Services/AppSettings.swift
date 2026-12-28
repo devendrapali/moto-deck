@@ -41,6 +41,7 @@ enum SettingsKey {
     static let autoBackup = "autoBackup"               // AutoBackup.Frequency raw value
     static let backupReminder = "backupReminder"       // AutoBackup.Frequency raw value
     static let lastAutoBackup = "lastAutoBackupDate"   // state, not in backups
+    static let mapKeepDays = "mapKeepDays"             // 7, 14 or 30: downloaded map tiles are deleted after this
     static let dashTiles = "dashboardTiles"
     static let googleKeyName = "googleMapsApiKey"
 }
@@ -95,6 +96,11 @@ enum AppSettings {
     /// Apple ID can't sign (code 8, 2026-12-22). The switch is hidden in Dash
     /// settings until a paid-account build brings it back.
     static var dashJoinWiFi: Bool { false }
+    /// Days downloaded map tiles are kept (7, 14 or 30; default 14).
+    static var mapKeepDays: Int {
+        let v = d.integer(forKey: SettingsKey.mapKeepDays)
+        return [7, 14, 30].contains(v) ? v : 14
+    }
     static var dashHostname: String {
         let v = d.string(forKey: SettingsKey.dashHostname) ?? ""
         return v.isEmpty ? "iPhone" : v

@@ -81,6 +81,7 @@ struct DashView: View {
                 if !tileCacheText.isEmpty {
                     LabeledContent("Downloaded map", value: tileCacheText)
                 }
+                MapKeepDaysPicker()
                 Button("Delete downloaded map", role: .destructive) {
                     MapTileStore.shared.clearCache()
                     tileCacheText = MapTileStore.shared.cacheSizeText()

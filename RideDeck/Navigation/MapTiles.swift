@@ -199,7 +199,7 @@ final class MapTileStore {
     }
 
     /// How many of a route's tiles are saved on the phone, and when the
-    /// oldest of them was downloaded (it's deleted first, after 14 days).
+    /// oldest of them was downloaded (it's deleted first, after `AppSettings.mapKeepDays`).
     func savedCount(route: [CLLocationCoordinate2D], themes: [MapTheme], limit: Int) -> (saved: Int, total: Int, oldest: Date?) {
         let keys = Self.routeKeys(route, themes: themes, limit: limit)
         var saved = 0
@@ -367,10 +367,11 @@ final class MapTileStore {
         }
     }
 
-    /// Tiles are refreshed after two weeks.
+    /// Tiles are deleted after the rider's setting (7, 14 or 30 days).
     private func purgeOldTiles() {
         let fm = FileManager.default
-        let cutoff = Date().addingTimeInterval(-14 * 86_400)
+        let days: Double = Double(AppSettings.mapKeepDays)
+        let cutoff = Date().addingTimeInterval(-days * 86_400)
         for theme in MapTheme.allCases {
             guard let files = try? fm.contentsOfDirectory(at: cacheDir(theme), includingPropertiesForKeys: [.contentModificationDateKey]) else { continue }
             for file in files {
