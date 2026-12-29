@@ -22,9 +22,11 @@ final class AppModel: ObservableObject {
     @Published var resolvingShare = false
 
     private var timer: Timer?
+    /// Which way is up on the dash map.
+    private var headingFilter = HeadingFilter()
 
     init() {
-        recorder.routeHeadings = { [weak self] in self?.nav.routeHeadings ?? [] }
+        LocationService.shared.onFixes = { [weak self] fixes in self?.newFixes(fixes) }
         nav.onRouteChanged = { [weak self] route in
             self?.dash.setRoute(route)
             if let points = route?.points, points.count > 1 {
@@ -93,6 +95,7 @@ final class AppModel: ObservableObject {
         activeQueries = cleanStops
 
         if !recorder.isRecording {
+            headingFilter.reset()
             recorder.start()
             live.start(name: cleanNames.last.map { "To \($0)" } ?? "Ride", startDate: recorder.startDate ?? Date())
         }
@@ -178,30 +181,48 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // MARK: 1 Hz updates for dash + lock screen
+    // MARK: Updates for dash + lock screen
 
+    /// Each GPS fix goes to the dash right away. Waiting for the next tick
+    /// made the map up to a second later and uneven (2026-12-29).
+    private func newFixes(_ fixes: [CLLocation]) {
+        guard recorder.isRecording || nav.isActive || dash.isActive else { return }
+        for loc in fixes {
+            let fix = HeadingFilter.Fix(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude,
+                                        accuracy: loc.horizontalAccuracy, course: Geo.reliableCourse(loc),
+                                        speedKmh: max(0, loc.speed) * 3.6,
+                                        time: loc.timestamp.timeIntervalSince1970)
+            headingFilter.add(fix, routeHeadings: nav.routeHeadings)
+            dash.noteFix(loc, heading: headingFilter.heading)
+        }
+        updateDash()
+    }
+
+    /// Once a second: times, battery and the lock screen.
     private func tick() {
         guard recorder.isRecording || nav.isActive || dash.isActive else { return }
-        let seconds = recorder.startDate.map { Date().timeIntervalSince($0) } ?? 0
+        updateDash()
+        guard recorder.isRecording else { return }
         let snapshot = nav.snapshot
+        live.update(RideActivityAttributes.ContentState(
+            speedKmh: recorder.currentSpeedKmh,
+            distanceKm: recorder.distanceMeters / 1000,
+            nextTurnText: snapshot.map { $0.arrived ? "Arrived" : $0.instruction },
+            nextTurnDistanceText: snapshot.map { Fmt.distance($0.distanceToTurn) },
+            maneuverSymbol: snapshot?.maneuver.sfSymbol,
+            dashConnected: dash.isConnected))
+    }
+
+    private func updateDash() {
+        let seconds = recorder.startDate.map { Date().timeIntervalSince($0) } ?? 0
         let location = LocationService.shared.lastLocation
-        dash.update(speedKmh: recorder.isRecording ? recorder.currentSpeedKmh : max(0, (location?.speed ?? 0) * 3.6),
+        dash.update(speedKmh: max(0, (location?.speed ?? 0) * 3.6),
                     tripKm: recorder.distanceMeters / 1000, rideSeconds: seconds,
-                    averageKmh: recorder.averageSpeedKmh, nav: snapshot,
+                    averageKmh: recorder.averageSpeedKmh, nav: nav.snapshot,
                     location: location?.coordinate,
-                    course: recorder.lastCourse >= 0 ? recorder.lastCourse : (location.flatMap(Geo.reliableCourse) ?? -1),
+                    course: headingFilter.heading,
                     altitude: location.flatMap(Self.dashAltitude),
                     climbMeters: recorder.elevationGain, topSpeedKmh: recorder.maxSpeedKmh)
-
-        if recorder.isRecording {
-            live.update(RideActivityAttributes.ContentState(
-                speedKmh: recorder.currentSpeedKmh,
-                distanceKm: recorder.distanceMeters / 1000,
-                nextTurnText: snapshot.map { $0.arrived ? "Arrived" : $0.instruction },
-                nextTurnDistanceText: snapshot.map { Fmt.distance($0.distanceToTurn) },
-                maneuverSymbol: snapshot?.maneuver.sfSymbol,
-                dashConnected: dash.isConnected))
-        }
     }
 }
 

@@ -23,15 +23,11 @@ final class RideRecorder: ObservableObject {
     @Published private(set) var maxSpeedKmh: Double = 0
     @Published private(set) var movingSeconds: Double = 0
     @Published private(set) var elevationGain: Double = 0
-    @Published private(set) var lastCourse: Double = -1
 
     private(set) var points: [TrackPoint] = []
     private var lastAccepted: CLLocation?
     private var altitudeAnchor: Double?
     private var handlerID: UUID?
-    private var headingFilter = HeadingFilter()
-    /// Where the route goes here and just ahead (from navigation).
-    var routeHeadings: () -> [Double] = { [] }
     private let location = LocationService.shared
 
     var averageSpeedKmh: Double {
@@ -78,8 +74,6 @@ final class RideRecorder: ObservableObject {
         maxSpeedKmh = 0
         movingSeconds = 0
         elevationGain = 0
-        lastCourse = -1
-        headingFilter.reset()
         points = []
         lastAccepted = nil
         altitudeAnchor = nil
@@ -89,11 +83,6 @@ final class RideRecorder: ObservableObject {
         guard isRecording, loc.horizontalAccuracy >= 0, loc.horizontalAccuracy <= 35 else { return }
         let speedKmh = max(0, loc.speed) * 3.6
         currentSpeedKmh = speedKmh
-        if let course = Geo.reliableCourse(loc) {
-            headingFilter.add(course: course, speedKmh: speedKmh, time: loc.timestamp.timeIntervalSince1970,
-                              routeHeadings: routeHeadings())
-            lastCourse = headingFilter.heading
-        }
 
         if let last = lastAccepted {
             let d = loc.distance(from: last)

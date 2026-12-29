@@ -60,6 +60,8 @@ final class DashController: ObservableObject {
     private var connectGeneration = 0
     private var joiningWiFi = false
 
+    private var health = MapHealth()        // under `lock`
+
     // Route and turn notes for the connection log.
     private var routeLogLines: [String] = []
     private var lastLoggedTurn = ""
@@ -523,12 +525,29 @@ final class DashController: ObservableObject {
         lock.lock()
         let data = frameData
         lock.unlock()
+        let began = ProcessInfo.processInfo.systemUptime
         guard let buffer = renderer.makePixelBuffer(data) else { return }
         enc.encode(buffer, frameIndex: frameIndex, forceKeyframe: frameIndex % Int64(max(1, fps)) == 0)
         frameIndex += 1
+        let spent = ProcessInfo.processInfo.systemUptime - began
+        lock.lock()
+        health.addFrame(seconds: spent)
+        lock.unlock()
     }
 
     // MARK: Data from the app
+
+    /// Every GPS fix: one "Map:" line in the log each half minute, to tell a
+    /// GPS, phone or Wi-Fi problem apart when the map isn't smooth.
+    func noteFix(_ loc: CLLocation, heading: Double) {
+        guard isConnected else { return }
+        lock.lock()
+        let line = health.addFix(age: Date().timeIntervalSince(loc.timestamp), accuracy: loc.horizontalAccuracy,
+                                 speedKmh: max(0, loc.speed) * 3.6, course: loc.course, heading: heading,
+                                 now: ProcessInfo.processInfo.systemUptime)
+        lock.unlock()
+        if let line { log.add(line + (ProcessInfo.processInfo.isLowPowerModeEnabled ? ", Low Power Mode on" : "")) }
+    }
 
     private func mutate(_ change: (inout DashFrameData) -> Void) {
         lock.lock()

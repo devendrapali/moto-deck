@@ -320,12 +320,14 @@ final class DashRenderer {
     private func mapView(_ d: DashFrameData, live: Bool) -> (heading: Double, zoom: Double) {
         lock.lock()
         defer { lock.unlock() }
-        let moving = d.course >= 0 && d.speedKmh >= 8
+        // `course` is already steady at stops (HeadingFilter), so it is
+        // followed at any speed, also when crawling in traffic.
+        let moving = d.course >= 0
         var heading = viewHeading ?? (moving ? d.course : 0)
         var zoom = viewZoom ?? Self.targetZoom(speedKmh: d.speedKmh, nav: d.nav)
         guard live else { return (heading, zoom) }
 
-        // Keep the last heading when stopped instead of snapping to north.
+        // Keep the last heading instead of snapping to north.
         if moving {
             var diff = (d.course - heading).truncatingRemainder(dividingBy: 360)
             if diff > 180 { diff -= 360 }

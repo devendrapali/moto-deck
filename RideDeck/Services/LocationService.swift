@@ -12,12 +12,17 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
 
     private var handlers: [UUID: (CLLocation) -> Void] = [:]
     private var reasons = Set<String>()
+    /// The last fix given to `handlers`.
+    private var lastHandled: CLLocation?
+    /// Every GPS fix (about one a second), for the dash map: called after
+    /// `handlers`, on the main thread.
+    var onFixes: (([CLLocation]) -> Void)?
 
     override init() {
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
-        manager.distanceFilter = 5
+        manager.distanceFilter = kCLDistanceFilterNone   // see didUpdateLocations
         manager.activityType = .otherNavigation
         manager.pausesLocationUpdatesAutomatically = false
         authorization = manager.authorizationStatus
@@ -36,6 +41,7 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
     /// Starts continuous updates (also while the phone is locked).
     func start(reason: String) {
         reasons.insert(reason)
+        lastHandled = nil
         requestPermission()
         manager.allowsBackgroundLocationUpdates = true
         manager.showsBackgroundLocationIndicator = true
@@ -71,8 +77,13 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         for location in locations {
             lastLocation = location
+            // Recording and navigation get a fix every 5 m, as always. The
+            // dash map needs them all, or it stutters in slow traffic.
+            if let last = lastHandled, location.distance(from: last) < 5 { continue }
+            lastHandled = location
             for handler in handlers.values { handler(location) }
         }
+        onFixes?(locations)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
