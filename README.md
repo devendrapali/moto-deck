@@ -203,7 +203,7 @@ For one rider, normally **no**. Enabling the APIs costs nothing; Google charges 
 \* From Google's March 2025 price list. Free amounts and prices are set by Google and can change; see [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/overview).
 
 - **Check your usage:** **More → Settings → Google usage this month** shows what this phone has used against the free amounts. It's an estimate from this phone only; Google Cloud Console has the real figures.
-- **Traffic on the dash** (off by default) also uses map tiles, up to roughly 700 per hour of riding. It stops by itself for the month when 80,000 map tiles have been used, so the rest stays free for the map.
+- **Traffic on the dash** (off by default) also uses map tiles, usually a few hundred per hour of riding (more at higher speeds). It stops by itself for the month when 80,000 map tiles have been used, so the rest stays free for the map.
 - **Free trial:** while you're on the free trial and haven't upgraded, Google can't charge you.
 - **Extra protection:** restrict the key to the five APIs, and set a **$1 budget alert** in **Billing → Budgets & alerts** so you get an email if anything ever starts to cost money.
 

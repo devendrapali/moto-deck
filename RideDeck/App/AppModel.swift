@@ -24,6 +24,7 @@ final class AppModel: ObservableObject {
     private var timer: Timer?
 
     init() {
+        recorder.routeHeadings = { [weak self] in self?.nav.routeHeadings ?? [] }
         nav.onRouteChanged = { [weak self] route in
             self?.dash.setRoute(route)
             if let points = route?.points, points.count > 1 {

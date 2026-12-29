@@ -352,7 +352,7 @@ extension PlannedRoute {
         return diff
     }
 
-    private static func heading(from a: CLLocationCoordinate2D, to b: CLLocationCoordinate2D) -> Double {
+    static func heading(from a: CLLocationCoordinate2D, to b: CLLocationCoordinate2D) -> Double {
         let p = Geo.project(b, origin: a)
         return atan2(p.x, p.y) * 180 / .pi
     }

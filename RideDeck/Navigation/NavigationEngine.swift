@@ -69,6 +69,16 @@ final class NavigationEngine: ObservableObject {
 
     var isActive: Bool { route != nil }
 
+    /// Which way the route goes here and just ahead; empty when off the route.
+    var routeHeadings: [Double] {
+        guard let route, offRouteCount == 0, route.points.count > 1 else { return [] }
+        let total = route.cumulative.last ?? 0
+        let marks: [Double] = [progressMeters - 20, progressMeters, progressMeters + 30].map { min(max($0, 0), total) }
+        return zip(marks, marks.dropFirst()).filter { $1 - $0 > 3 }.map { a, b in
+            PlannedRoute.heading(from: route.coordinate(atDistance: a), to: route.coordinate(atDistance: b))
+        }
+    }
+
     // MARK: Start / stop
 
     /// Starts guidance. `names` are friendly stop names; `preplanned` is a

@@ -1,6 +1,18 @@
 import UIKit
 import CoreLocation
 
+/// A traffic tile ready to draw, plus where it has colour.
+struct TrafficTile {
+    var image: UIImage
+    /// Opacity of each of the 256 × 256 pixels, top row first.
+    var alpha: [UInt8]
+
+    func isCovered(x: Int, y: Int) -> Bool {
+        guard x >= 0, y >= 0, x < 256, y < 256 else { return false }
+        return alpha[y * 256 + x] > 100
+    }
+}
+
 /// Google's live traffic colours for the dash map (Map Tiles API, traffic
 /// layer as a see-through overlay).
 ///
@@ -24,9 +36,9 @@ final class TrafficTileStore {
         var y: Int
     }
 
-    /// `image` is nil where Google has no traffic to show.
+    /// `tile` is nil where Google has no traffic to show.
     private struct Entry {
-        var image: UIImage?
+        var tile: TrafficTile?
         var date: Date
     }
 
@@ -43,7 +55,7 @@ final class TrafficTileStore {
     private var loading = false
     private var pausedUntil = Date.distantPast
     private var _status = "Not loaded yet"
-    private let memoryLimit = 60
+    private let memoryLimit = 80
     private let now: () -> Date
     private let fetch: Fetch
     private let tilesUsed: () -> Int
@@ -69,17 +81,17 @@ final class TrafficTileStore {
 
     // MARK: Drawing side (any thread, never waits for the network)
 
-    /// The tiles that are fresh enough to show. Missing or ageing ones are
+    /// The tiles that are fresh enough to show (only those with colour). Missing or ageing ones are
     /// downloaded in the background, one batch at a time.
-    func tiles(_ keys: [Key]) -> [Key: UIImage?] {
+    func tiles(_ keys: [Key]) -> [Key: TrafficTile] {
         let time = now()
         lock.lock()
-        var shown: [Key: UIImage?] = [:]
+        var shown: [Key: TrafficTile] = [:]
         var wanted: [Key] = []
         for key in keys {
             let entry = entries[key]
             let age = entry.map { time.timeIntervalSince($0.date) } ?? .infinity
-            if let entry, age < Self.hideAfter { shown.updateValue(entry.image, forKey: key) }
+            if let entry, age < Self.hideAfter { shown[key] = entry.tile }
             if age >= Self.refreshAfter { wanted.append(key) }
         }
         let start = !wanted.isEmpty && !loading && time >= pausedUntil
@@ -103,14 +115,14 @@ final class TrafficTileStore {
             let batch = Array(keys[index..<min(index + 4, keys.count)])
             index += batch.count
             do {
-                try await withThrowingTaskGroup(of: (Key, UIImage?).self) { group in
+                try await withThrowingTaskGroup(of: (Key, TrafficTile?).self) { group in
                     for key in batch {
                         group.addTask {
                             guard let data = try await self.fetch(key) else { return (key, nil) }
                             return (key, try Self.decode(data))
                         }
                     }
-                    for try await (key, image) in group { store(key, image) }
+                    for try await (key, tile) in group { store(key, tile) }
                 }
             } catch Failure.refused(let reason) {
                 finish(pause: 10 * 60, status: "Not available: \(reason)")
@@ -123,10 +135,10 @@ final class TrafficTileStore {
         finish(pause: 0, status: "Updated \(Fmt.clock(now()))")
     }
 
-    private func store(_ key: Key, _ image: UIImage?) {
+    private func store(_ key: Key, _ tile: TrafficTile?) {
         let time = now()
         lock.lock()
-        entries[key] = Entry(image: image, date: time)
+        entries[key] = Entry(tile: tile, date: time)
         if entries.count > memoryLimit {
             let oldest = entries.sorted { $0.value.date < $1.value.date }.prefix(entries.count - memoryLimit)
             for item in oldest { entries[item.key] = nil }
@@ -149,7 +161,7 @@ final class TrafficTileStore {
 
     /// Decodes a tile and makes sure it really is see-through: a solid
     /// picture would cover the whole map, so it is refused.
-    private static func decode(_ data: Data) throws -> UIImage {
+    private static func decode(_ data: Data) throws -> TrafficTile {
         guard let image = UIImage(data: data)?.cgImage else { throw Failure.refused("unreadable picture") }
         let side = 256
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
@@ -161,14 +173,15 @@ final class TrafficTileStore {
             return ctx.makeImage()
         }
         guard let copy else { throw Failure.refused("unreadable picture") }
+        var alpha = [UInt8](repeating: 0, count: side * side)
         var solid = 0
-        var i = 3
-        while i < pixels.count {
-            if pixels[i] > 230 { solid += 1 }
-            i += 4
+        for i in 0..<alpha.count {
+            let a: UInt8 = pixels[i * 4 + 3]
+            alpha[i] = a
+            if a > 230 { solid += 1 }
         }
         if solid > side * side * 9 / 10 { throw Failure.refused("Google sent a solid picture") }
-        return UIImage(cgImage: copy)
+        return TrafficTile(image: UIImage(cgImage: copy), alpha: alpha)
     }
 }
 

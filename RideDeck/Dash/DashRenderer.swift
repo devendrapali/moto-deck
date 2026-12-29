@@ -391,65 +391,82 @@ final class DashRenderer {
         }
         ctx.restoreGState()
 
-        // Traffic for the tiles in the picture; empty when it's switched off,
-        // not loaded or too old, and then the map looks as it always did.
-        var trafficTiles: [(dest: CGRect, image: UIImage?)] = []
-        if d.showTraffic {
-            // Always in the same order, so tile seams don't change between frames.
-            var places: [(key: TrafficTileStore.Key, dest: CGRect)] = []
-            let n = 1 << tileZoom
-            for ty in max(0, minY)...min(n - 1, maxY) {
-                for tx in minX...maxX {
-                    let left = CGFloat(tx * 256), top = CGFloat(ty * 256)
-                    let corners = [CGPoint(x: left, y: top), CGPoint(x: left + 256, y: top),
-                                   CGPoint(x: left, y: top + 256), CGPoint(x: left + 256, y: top + 256)].map(screen)
-                    let xs = corners.map(\.x), ys = corners.map(\.y)
-                    guard xs.min()! < full.maxX, xs.max()! > 0, ys.min()! < full.maxY, ys.max()! > 0 else { continue }
-                    places.append((TrafficTileStore.Key(z: tileZoom, x: (tx % n + n) % n, y: ty),
-                                   CGRect(x: left - center.x, y: top - center.y, width: 256, height: 256)))
-                }
-            }
-            let ready = traffic.tiles(places.map(\.key))
-            for place in places {
-                if let image = ready[place.key] { trafficTiles.append((place.dest, image)) }
-            }
-        }
-
-        // 2. Route line (wider under traffic colours, so it shows on both sides)
+        // 2. Route line
+        let blue = UIColor(red: 0.25, green: 0.6, blue: 1.0, alpha: 1)
+        let blueEdge = UIColor(red: 0.05, green: 0.2, blue: 0.45, alpha: 1)
+        var pieces: [[CGPoint]] = []        // connected parts in the picture, world pixels
         if route.count > 1 {
             let path = UIBezierPath()
             var started = false
             let limit = reach * scale * 1.5
             for c in route {
-                let p = screen(MapTileStore.worldPixel(c, zoom: Double(tileZoom)))
+                let w = MapTileStore.worldPixel(c, zoom: Double(tileZoom))
+                let p = screen(w)
                 if abs(p.x - anchor.x) > limit || abs(p.y - anchor.y) > limit {
                     started = false
                     continue
                 }
-                if started { path.addLine(to: p) } else { path.move(to: p); started = true }
+                if started { path.addLine(to: p) } else { path.move(to: p); pieces.append([]); started = true }
+                pieces[pieces.count - 1].append(w)
             }
-            // The traffic lines are part of the tiles and grow with the zoom,
-            // so the blue under them has to grow as well.
-            let blueWidth: CGFloat = trafficTiles.isEmpty ? 8 : 14 * max(1, scale)
-            path.lineWidth = blueWidth + 4
+            path.lineWidth = 12
             path.lineCapStyle = .round
             path.lineJoinStyle = .round
-            UIColor(red: 0.05, green: 0.2, blue: 0.45, alpha: 1).setStroke()
+            blueEdge.setStroke()
             path.stroke()
-            path.lineWidth = blueWidth
-            UIColor(red: 0.25, green: 0.6, blue: 1.0, alpha: 1).setStroke()
+            path.lineWidth = 8
+            blue.setStroke()
             path.stroke()
         }
 
-        // Traffic colours over the route line
-        if !trafficTiles.isEmpty {
-            ctx.saveGState()
-            ctx.translateBy(x: anchor.x, y: anchor.y)
-            ctx.rotate(by: -heading)
-            ctx.scaleBy(x: scale, y: scale)
-            ctx.interpolationQuality = .medium
-            for tile in trafficTiles { tile.image?.draw(in: tile.dest) }
-            ctx.restoreGState()
+        // Traffic colours over the route line. Nothing here when they're
+        // switched off, not loaded or too old.
+        if d.showTraffic {
+            // One zoom step closer than the map, drawn smaller: finer lines.
+            let zoom = Int((view.zoom - 0.3).rounded(.up))
+            let factor = CGFloat(pow(2, Double(zoom - tileZoom)))       // map → traffic world pixels
+            let shrink = scale / factor
+            let middle = CGPoint(x: center.x * factor, y: center.y * factor)
+            let tiles = trafficTiles(zoom: zoom, center: middle, reach: reach * factor, in: full) { w in
+                screen(CGPoint(x: w.x / factor, y: w.y / factor))
+            }
+            if !tiles.isEmpty {
+                // Wider blue only where there are colours to frame.
+                var frames: [(path: UIBezierPath, width: CGFloat)] = []
+                for piece in pieces {
+                    let line = piece.map { CGPoint(x: $0.x * factor, y: $0.y * factor) }
+                    let runs = TrafficRoute.runs(line) { p in
+                        let tx = Int(floor(p.x / 256)), ty = Int(floor(p.y / 256))
+                        guard let tile = tiles[TrafficPlace(x: tx, y: ty)] else { return false }
+                        return tile.isCovered(x: Int(p.x) - tx * 256, y: Int(p.y) - ty * 256)
+                    }
+                    for run in runs {
+                        let path = UIBezierPath()
+                        for (i, w) in run.points.enumerated() {
+                            let p = screen(CGPoint(x: w.x / factor, y: w.y / factor))
+                            if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                        }
+                        path.lineJoinStyle = .round
+                        frames.append((path, min(20, max(8, run.half * 2 * shrink + 5))))
+                    }
+                }
+                blueEdge.setStroke()
+                for f in frames { f.path.lineWidth = f.width + 3; f.path.stroke() }
+                blue.setStroke()
+                for f in frames { f.path.lineWidth = f.width; f.path.stroke() }
+
+                ctx.saveGState()
+                ctx.translateBy(x: anchor.x, y: anchor.y)
+                ctx.rotate(by: -heading)
+                ctx.scaleBy(x: shrink, y: shrink)
+                ctx.interpolationQuality = .medium
+                // Always in the same order, so tile seams don't change between frames.
+                for place in tiles.keys.sorted(by: { ($0.y, $0.x) < ($1.y, $1.x) }) {
+                    tiles[place]?.image.draw(in: CGRect(x: CGFloat(place.x * 256) - middle.x,
+                                                        y: CGFloat(place.y * 256) - middle.y, width: 256, height: 256))
+                }
+                ctx.restoreGState()
+            }
         }
 
         // 3. Rider marker
@@ -513,6 +530,36 @@ final class DashRenderer {
              color: UIColor(white: light ? 0.25 : 0.9, alpha: 1), align: .right, width: attrWidth)
         text(MapTileStore.shared.attribution, at: CGPoint(x: attrRight, y: 274), size: 9,
              weight: .regular, color: UIColor(white: light ? 0.3 : 0.75, alpha: 1), align: .right, width: attrWidth)
+    }
+
+    private struct TrafficPlace: Hashable {
+        var x: Int
+        var y: Int
+    }
+
+    /// Fresh traffic tiles inside the picture (only those are asked for).
+    /// `center` and `reach` in world pixels at `zoom`.
+    private func trafficTiles(zoom: Int, center: CGPoint, reach: CGFloat, in full: CGRect,
+                              screen: (CGPoint) -> CGPoint) -> [TrafficPlace: TrafficTile] {
+        let n = 1 << zoom
+        let minX = Int(floor((center.x - reach) / 256)), maxX = Int(floor((center.x + reach) / 256))
+        let minY = max(0, Int(floor((center.y - reach) / 256))), maxY = min(n - 1, Int(floor((center.y + reach) / 256)))
+        guard minX <= maxX, minY <= maxY else { return [:] }
+        var places: [(place: TrafficPlace, key: TrafficTileStore.Key)] = []
+        for ty in minY...maxY {
+            for tx in minX...maxX {
+                let left = CGFloat(tx * 256), top = CGFloat(ty * 256)
+                let corners = [CGPoint(x: left, y: top), CGPoint(x: left + 256, y: top),
+                               CGPoint(x: left, y: top + 256), CGPoint(x: left + 256, y: top + 256)].map(screen)
+                let xs = corners.map(\.x), ys = corners.map(\.y)
+                guard xs.min()! < full.maxX, xs.max()! > 0, ys.min()! < full.maxY, ys.max()! > 0 else { continue }
+                places.append((TrafficPlace(x: tx, y: ty), TrafficTileStore.Key(z: zoom, x: (tx % n + n) % n, y: ty)))
+            }
+        }
+        let ready = traffic.tiles(places.map(\.key))
+        var found: [TrafficPlace: TrafficTile] = [:]
+        for item in places { if let tile = ready[item.key] { found[item.place] = tile } }
+        return found
     }
 
     /// Box size and spacing for the arrival time and altitude boxes.
