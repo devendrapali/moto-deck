@@ -288,7 +288,8 @@ Start navigation while you still have mobile data, so the map along the route ca
 ### Back up your data
 
 - **More → Backup & restore → Create backup file**, then save the file to iCloud Drive, Google Drive or send it to yourself.
-- To restore (for example after reinstalling), pick the file under **Restore from a backup file**. It replaces everything in the app, and shows what's in the file first.
+- To restore (for example after reinstalling), pick the file under **Restore from a backup file**. Then choose which parts to restore: bike & garage, rides, fuel & spending, trips, saved places, documents, My images, SOS, app settings, dash settings or the Google usage counts. Parts you leave off stay as they are.
+- **Undo a restore:** the app saves a safety copy first. The last 3 are listed under **Restore**; tap one to go back.
 - The Google API key isn't in the backup; paste it again in Settings. The file contains your documents, so keep it private.
 - **Automatic backups:** Moto Deck also saves a backup on the phone weekly by default (change it to daily, monthly or off), never during a ride, and keeps the last 5. They're in the Files app under **On My iPhone → Moto Deck → Backups**. They're deleted along with the app, so a reminder (monthly by default) tells you to save a copy elsewhere.
 

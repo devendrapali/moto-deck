@@ -79,6 +79,22 @@ enum ApiUsage {
         return all["\(month).\(api.rawValue)"] ?? 0
     }
 
+    /// All counts, for the backup.
+    static var allCounts: [String: Int] {
+        lock.lock(); defer { lock.unlock() }
+        return UserDefaults.standard.dictionary(forKey: storeKey) as? [String: Int] ?? [:]
+    }
+
+    /// Counts from a backup. The higher count wins: on the same phone the
+    /// backup's requests are already counted, so adding would count twice.
+    static func merge(_ counts: [String: Int], since: Date?) {
+        lock.lock(); defer { lock.unlock() }
+        let d = UserDefaults.standard
+        let current = d.dictionary(forKey: storeKey) as? [String: Int] ?? [:]
+        d.set(current.merging(counts, uniquingKeysWith: max), forKey: storeKey)
+        if let since, since < (d.object(forKey: sinceKey) as? Date ?? .distantFuture) { d.set(since, forKey: sinceKey) }
+    }
+
     /// When counting started on this phone.
     static var countingSince: Date? { UserDefaults.standard.object(forKey: sinceKey) as? Date }
 

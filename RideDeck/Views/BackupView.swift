@@ -16,7 +16,10 @@ struct BackupView: View {
     @State private var exportURL: URL?
     @State private var exporting = false
     @State private var importing = false
-    @State private var pending: BackupFile?
+    @State private var opened: OpenedBackup?
+    /// Shown once the restore sheet has closed.
+    @State private var outcome: (text: String, failed: Bool)?
+    @State private var safetyFiles: [URL] = []
     @State private var message: String?
     @State private var failed = false
 
@@ -34,17 +37,17 @@ struct BackupView: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             switch result {
             case .success(let url):
-                do { pending = try Backup.read(url) } catch { show(error.localizedDescription, failed: true) }
+                // After the file picker has closed, or the sheet may not appear.
+                open(url, after: 0.5)
             case .failure(let error):
                 show(error.localizedDescription, failed: true)
             }
         }
-        .confirmationDialog("Restore this backup?", isPresented: Binding(
-            get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
-            Button("Replace all data with the backup", role: .destructive) { restore() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(pending.map(Self.describe) ?? "")
+        .sheet(item: $opened, onDismiss: {
+            if let outcome { show(outcome.text, failed: outcome.failed) }
+            outcome = nil
+        }) { backup in
+            RestoreSheet(file: backup.file, isSafetyCopy: backup.isSafetyCopy) { parts in restore(backup.file, parts) }
         }
         .alert(failed ? "Couldn't do that" : "Done", isPresented: Binding(
             get: { message != nil }, set: { if !$0 { message = nil } })) {
@@ -75,7 +78,7 @@ struct BackupView: View {
         } header: {
             Text("Back up")
         } footer: {
-            Text("One file with your bike, rides and tracks, garage, fuel, spending, trips, documents (with photos), saved places, SOS contacts, dash pictures and settings. Save it somewhere outside the app – iCloud Drive, Google Drive, or send it to yourself – because deleting the app deletes everything in it. Back up before reinstalling or changing the bundle ID in Sideloadly. The file contains your documents, so keep it private.")
+            Text("One file with your bike, rides and tracks, garage, fuel, spending, trips, documents (with photos), saved places, SOS contacts and numbers, dash pictures, Home screen, all app and dash settings, and the Google usage counts. Save it somewhere outside the app – iCloud Drive, Google Drive, or send it to yourself – because deleting the app deletes everything in it. Back up before reinstalling or changing the bundle ID in Sideloadly. The file contains your documents, so keep it private.")
         }
     }
 
@@ -123,13 +126,21 @@ struct BackupView: View {
                 Label("Restore from a backup file…", systemImage: "arrow.counterclockwise")
             }
             .disabled(model.isRiding)
+            ForEach(safetyFiles, id: \.self) { url in
+                Button { open(url, isSafetyCopy: true) } label: {
+                    Label(url.deletingPathExtension().lastPathComponent, systemImage: "arrow.uturn.backward")
+                        .font(.footnote)
+                }
+                .disabled(model.isRiding)
+            }
         } header: {
             Text("Restore")
         } footer: {
             Text(model.isRiding
                  ? "Finish the ride first."
-                 : "Replaces everything in the app with the backup. You'll see what's in the file before anything changes.")
+                 : "You choose which parts to restore before anything changes. A safety copy of what's on the phone is saved first; to undo a restore, tap the newest \"before restore\" copy here (the last \(AutoBackup.keepSafety) are kept).")
         }
+        .onAppear { safetyFiles = AutoBackup.safetyCopies() }
     }
 
     private var lastBackupText: String {
@@ -137,9 +148,14 @@ struct BackupView: View {
         return Date(timeIntervalSinceReferenceDate: lastBackup).formatted(.relative(presentation: .named))
     }
 
-    private static func describe(_ file: BackupFile) -> String {
-        let date = file.createdAt.formatted(date: .abbreviated, time: .shortened)
-        return "Backup from \(date) (app \(file.appVersion)): \(file.summary).\n\nEverything currently in the app is replaced. This can't be undone, so back up first if you want to keep it."
+    private func open(_ url: URL, isSafetyCopy: Bool = false, after delay: Double = 0) {
+        let result = Result { try Backup.read(url) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            switch result {
+            case .success(let file): opened = OpenedBackup(file: file, isSafetyCopy: isSafetyCopy)
+            case .failure(let error): show(error.localizedDescription, failed: true)
+            }
+        }
     }
 
     private func makeBackup() {
@@ -152,15 +168,16 @@ struct BackupView: View {
         }
     }
 
-    private func restore() {
-        guard let file = pending else { return }
-        pending = nil
+    private func restore(_ file: BackupFile, _ parts: Set<BackupPart>) {
         do {
-            try Backup.restore(file, context: context)
-            show("Restored: \(file.summary). If you use Google maps, paste your API key again in Settings if it's missing.", failed: false)
+            try Backup.restore(file, parts: parts, context: context)
+            let names = BackupPart.allCases.filter(parts.contains).map(\.title).joined(separator: ", ")
+            let key = AppSettings.googleApiKey.isEmpty ? " Paste your Google API key again in Settings to use the maps." : ""
+            outcome = ("Restored: \(names).\(key)", false)
         } catch {
-            show("The restore failed: \(error.localizedDescription)", failed: true)
+            outcome = ("Nothing was restored: \(error.localizedDescription)", true)
         }
+        safetyFiles = AutoBackup.safetyCopies()
     }
 
     private func show(_ text: String, failed: Bool) {

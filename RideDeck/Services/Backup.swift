@@ -1,13 +1,13 @@
 import Foundation
 import SwiftData
-import UserNotifications
 
 /// One file with everything the rider entered: bike, rides (with tracks),
 /// garage, fuel, spending, trips, documents (with photos), dash pictures,
-/// SOS contacts, saved places, the header photo and the app's settings.
+/// SOS contacts, saved places, the header photo, every setting (also the
+/// ones still at their standard value) and the Google usage counts.
 ///
-/// Not included: the Google API key (a secret – re-enter it), dash logs,
-/// downloaded map tiles and the Google usage counters.
+/// Not included: the Google API key (a secret – re-enter it), dash logs and
+/// downloaded map tiles.
 ///
 /// Every list is optional, so older and newer backups can still be read.
 struct BackupFile: Codable {
@@ -30,6 +30,16 @@ struct BackupFile: Codable {
     var headerImage: Data?
     /// Selected UserDefaults values as a property list.
     var settings: Data?
+    /// Google requests counted per month ("2026-12.routes": 52), and since when.
+    var apiUsage: [String: Int]?
+    var apiUsageSince: Date?
+
+    /// `settings` unpacked.
+    var settingValues: [String: Any] {
+        guard let settings,
+              let values = try? PropertyListSerialization.propertyList(from: settings, format: nil) as? [String: Any] else { return [:] }
+        return values
+    }
 
     var summary: String {
         var parts: [String] = []
@@ -37,6 +47,7 @@ struct BackupFile: Codable {
             guard let count, count > 0 else { return }
             parts.append("\(count) \(count == 1 ? one : many)")
         }
+        add(bikes?.count, "bike", "bikes")
         add(rides?.count, "ride", "rides")
         add(maintenance?.count, "maintenance item", "maintenance items")
         add(services?.count, "service", "services")
@@ -216,20 +227,9 @@ enum BackupError: LocalizedError {
 }
 
 enum Backup {
-    /// Settings carried in a backup. Not the Google key (Keychain, secret).
-    static let settingKeys: [String] = [
-        SettingsKey.currency, SettingsKey.riderName, SettingsKey.hasDash, SettingsKey.emergencyNumbers,
-        SettingsKey.travelMode, SettingsKey.voiceGuidance, SettingsKey.autoOdometer, SettingsKey.walletLock,
-        SettingsKey.dashSSID, SettingsKey.dashIP, SettingsKey.dashMode, SettingsKey.dashFPS,
-        SettingsKey.dashSafeInset, SettingsKey.dashReplyCommands, SettingsKey.dashHostname,
-        SettingsKey.dashAutoConnect, SettingsKey.dashEncoder, SettingsKey.dashVideoKbps,
-        SettingsKey.dashMapTiles, SettingsKey.dashMapTheme, SettingsKey.dashTraffic, SettingsKey.dashTiles,
-        SettingsKey.dashPassword, SettingsKey.dashJoinWiFi, SettingsKey.dashKmFormat,
-        SettingsKey.leftHandTraffic,
-        SettingsKey.dashLostAlert, SettingsKey.lowRangeKm, SettingsKey.autoBackup, SettingsKey.backupReminder,
-        SettingsKey.dashStatsBig, SettingsKey.dashStatsSmall, SettingsKey.dashCaptionPlace, SettingsKey.mapKeepDays,
-        "plannerMapStyle", "plannerTraffic", "maintenanceSuggestionsVersion", "acceptedTermsVersion",
-    ]
+    /// Settings carried in a backup (see `BackupPart.settingKeys`; add new
+    /// ones there and in `SettingDefaults`). Not the Google key (Keychain, secret).
+    static let settingKeys: [String] = BackupPart.allCases.flatMap(\.settingKeys)
 
     /// Builds the backup and writes it to a temporary file for sharing.
     @MainActor
@@ -260,6 +260,8 @@ enum Backup {
         file.savedPlaces = all(SavedPlace.self, context).map(PlaceDTO.init)
         file.headerImage = try? Data(contentsOf: FileStore.url("header.jpg"))
         file.settings = settingsData()
+        file.apiUsage = ApiUsage.allCounts
+        file.apiUsageSince = ApiUsage.countingSince
 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -280,38 +282,68 @@ enum Backup {
         return file
     }
 
-    /// Replaces everything in the app with the backup.
+    /// Replaces the chosen parts with the backup; the rest isn't touched.
+    /// Saves a safety copy first and stops if that fails.
     @MainActor
-    static func restore(_ file: BackupFile, context: ModelContext) throws {
-        wipe(Bike.self, context); wipe(Ride.self, context); wipe(MaintenanceItem.self, context)
-        wipe(ServiceRecord.self, context); wipe(FuelEntry.self, context); wipe(Expense.self, context)
-        wipe(Trip.self, context); wipe(DocumentItem.self, context); wipe(DashImage.self, context)
-        wipe(EmergencyContact.self, context); wipe(SavedPlace.self, context)
+    static func restore(_ file: BackupFile, parts: Set<BackupPart>, context: ModelContext) throws {
+        let parts = parts.filter { $0.isIncluded(in: file) }
+        try AutoBackup.writeSafetyCopy(context: context)
 
-        for x in file.bikes ?? [] { context.insert(x.make()) }
-        for x in file.rides ?? [] { context.insert(x.make()) }
-        let items: [MaintenanceItem] = (file.maintenance ?? []).map { $0.make() }
-        for x in items { context.insert(x) }
-        for x in file.services ?? [] { context.insert(x.make()) }
-        for x in file.fuel ?? [] { context.insert(x.make()) }
-        for x in file.expenses ?? [] { context.insert(x.make()) }
-        for x in file.trips ?? [] { context.insert(x.make()) }
-        let docs: [DocumentItem] = (file.documents ?? []).map { $0.make() }
-        for x in docs { context.insert(x) }
-        for x in file.dashImages ?? [] { context.insert(x.make()) }
-        for x in file.contacts ?? [] { context.insert(x.make()) }
-        for x in file.savedPlaces ?? [] { context.insert(x.make()) }
-        try context.save()
+        // Reminders belong to the items, so they go and come with them.
+        var newItems: [MaintenanceItem] = []
+        var newDocs: [DocumentItem] = []
+        let oldItems = parts.contains(.garage) ? all(MaintenanceItem.self, context) : []
+        let oldDocs = parts.contains(.documents) ? all(DocumentItem.self, context) : []
+        let oldReminders = oldItems.map(NotificationService.maintenanceID) + oldDocs.flatMap(NotificationService.documentIDs)
 
-        FileStore.save(file.headerImage, as: "header.jpg")
-        let headerVersion = UserDefaults.standard.integer(forKey: "headerVersion")
-        UserDefaults.standard.set(headerVersion + 1, forKey: "headerVersion")
-        applySettings(file.settings)
+        if parts.contains(.garage) {
+            newItems = (file.maintenance ?? []).map { $0.make() }
+            replace(Bike.self, with: (file.bikes ?? []).map { $0.make() }, context)
+            replace(MaintenanceItem.self, with: newItems, context)
+            replace(ServiceRecord.self, with: (file.services ?? []).map { $0.make() }, context)
+        }
+        if parts.contains(.rides) {
+            replace(Ride.self, with: (file.rides ?? []).map { $0.make() }, context)
+        }
+        if parts.contains(.spending) {
+            replace(FuelEntry.self, with: (file.fuel ?? []).map { $0.make() }, context)
+            replace(Expense.self, with: (file.expenses ?? []).map { $0.make() }, context)
+        }
+        if parts.contains(.trips) {
+            replace(Trip.self, with: (file.trips ?? []).map { $0.make() }, context)
+        }
+        if parts.contains(.places) {
+            replace(SavedPlace.self, with: (file.savedPlaces ?? []).map { $0.make() }, context)
+        }
+        if parts.contains(.documents) {
+            newDocs = (file.documents ?? []).map { $0.make() }
+            replace(DocumentItem.self, with: newDocs, context)
+        }
+        if parts.contains(.images) {
+            replace(DashImage.self, with: (file.dashImages ?? []).map { $0.make() }, context)
+        }
+        if parts.contains(.sos) {
+            replace(EmergencyContact.self, with: (file.contacts ?? []).map { $0.make() }, context)
+        }
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
 
-        // Reminders follow the restored items.
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
-        for item in items { NotificationService.scheduleMaintenance(item) }
-        for doc in docs { NotificationService.scheduleDocument(doc) }
+        NotificationService.cancel(ids: oldReminders)
+        for item in newItems { NotificationService.scheduleMaintenance(item) }
+        for doc in newDocs { NotificationService.scheduleDocument(doc) }
+
+        if parts.contains(.appSettings) {
+            FileStore.save(file.headerImage, as: "header.jpg")
+            let headerVersion = UserDefaults.standard.integer(forKey: "headerVersion")
+            UserDefaults.standard.set(headerVersion + 1, forKey: "headerVersion")
+        }
+        applySettings(file.settingValues, keys: parts.flatMap(\.settingKeys))
+        if parts.contains(.usage) { ApiUsage.merge(file.apiUsage ?? [:], since: file.apiUsageSince) }
+        AutoBackup.scheduleReminder()
     }
 
     // MARK: Helpers
@@ -320,23 +352,29 @@ enum Backup {
         (try? context.fetch(FetchDescriptor<T>())) ?? []
     }
 
-    private static func wipe<T: PersistentModel>(_ type: T.Type, _ context: ModelContext) {
+    private static func replace<T: PersistentModel>(_ type: T.Type, with new: [T], _ context: ModelContext) {
         for object in all(type, context) { context.delete(object) }
+        for object in new { context.insert(object) }
     }
 
+    /// Every setting with the value in use, changed by the rider or not.
     private static func settingsData() -> Data? {
+        let defaults = SettingDefaults.values
         var values: [String: Any] = [:]
         for key in settingKeys {
-            if let value = UserDefaults.standard.object(forKey: key) { values[key] = value }
+            if let value = UserDefaults.standard.object(forKey: key) ?? defaults[key] { values[key] = value }
         }
         return try? PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
     }
 
-    private static func applySettings(_ data: Data?) {
-        guard let data,
-              let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return }
-        for key in settingKeys {
-            if let value = values[key] { UserDefaults.standard.set(value, forKey: key) }
+    /// Settings an older backup doesn't know keep their current value.
+    private static func applySettings(_ values: [String: Any], keys: [String]) {
+        for key in keys {
+            guard let value = values[key] else { continue }
+            // Terms accepted since the backup stay accepted.
+            if key == "acceptedTermsVersion", let version = value as? Int,
+               version < UserDefaults.standard.integer(forKey: key) { continue }
+            UserDefaults.standard.set(value, forKey: key)
         }
     }
 }

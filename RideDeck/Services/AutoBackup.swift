@@ -33,6 +33,9 @@ enum AutoBackup {
     /// How many automatic backups to keep (oldest are deleted).
     static let keep = 5
     private static let prefix = "Moto Deck auto-backup"
+    /// Copies made right before a restore, to go back to.
+    static let keepSafety = 3
+    private static let safetyPrefix = "Moto Deck before restore"
     private static let reminderID = "backup-reminder"
 
     static var frequency: Frequency {
@@ -68,21 +71,41 @@ enum AutoBackup {
     @MainActor
     @discardableResult
     static func write(context: ModelContext) throws -> URL {
+        let url = try save(prefix: prefix, dateFormat: "yyyy-MM-dd HHmm", context: context)
+        UserDefaults.standard.set(Date().timeIntervalSinceReferenceDate, forKey: SettingsKey.lastAutoBackup)
+        for old in list().dropFirst(keep) { try? FileManager.default.removeItem(at: old) }
+        return url
+    }
+
+    /// Everything as it is now, saved before a restore and read back once to
+    /// be sure it can be used. Separate from the automatic backups, so
+    /// neither pushes the other out.
+    @MainActor
+    static func writeSafetyCopy(context: ModelContext) throws {
+        let url = try save(prefix: safetyPrefix, dateFormat: "yyyy-MM-dd HHmmss", context: context)
+        _ = try Backup.read(url)
+        for old in safetyCopies().dropFirst(keepSafety) { try? FileManager.default.removeItem(at: old) }
+    }
+
+    @MainActor
+    private static func save(prefix: String, dateFormat: String, context: ModelContext) throws -> URL {
         let data = try Backup.encode(context: context)
-        let fm = FileManager.default
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HHmm"
+        formatter.dateFormat = dateFormat
         let url = folder.appendingPathComponent("\(prefix) \(formatter.string(from: Date())).json")
         try data.write(to: url, options: .atomic)
-        UserDefaults.standard.set(Date().timeIntervalSinceReferenceDate, forKey: SettingsKey.lastAutoBackup)
-        for old in list().dropFirst(keep) { try? fm.removeItem(at: old) }
         return url
     }
 
     /// Automatic backups on the phone, newest first.
-    static func list() -> [URL] {
+    static func list() -> [URL] { files(prefix) }
+
+    /// Copies made before a restore, newest first.
+    static func safetyCopies() -> [URL] { files(safetyPrefix) }
+
+    private static func files(_ prefix: String) -> [URL] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.lastPathComponent.hasPrefix(prefix) && $0.pathExtension == "json" }
             .sorted { $0.lastPathComponent > $1.lastPathComponent }

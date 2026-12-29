@@ -76,8 +76,12 @@ enum NotificationService {
     }
 
     static func cancelDocument(_ doc: DocumentItem) {
+        cancel(ids: documentIDs(doc))
+    }
+
+    static func documentIDs(_ doc: DocumentItem) -> [String] {
         let base = "doc-\(doc.uid.uuidString)"
-        cancel(ids: [base + "-before", base + "-day"])
+        return [base + "-before", base + "-day"]
     }
 
     // MARK: Maintenance
@@ -90,8 +94,10 @@ enum NotificationService {
     }
 
     static func cancelMaintenance(_ item: MaintenanceItem) {
-        cancel(ids: ["mnt-\(item.uid.uuidString)"])
+        cancel(ids: [maintenanceID(item)])
     }
+
+    static func maintenanceID(_ item: MaintenanceItem) -> String { "mnt-\(item.uid.uuidString)" }
 
     /// Called after a ride is saved: warns about distance-based items that are close.
     static func checkKmReminders(items: [MaintenanceItem], odometer: Double) {
