@@ -117,6 +117,14 @@ struct DashView: View {
                 Label(title ?? "No options for this screen", systemImage: "slider.horizontal.3")
             }
             .disabled(title == nil)
+            if dash.screen == .images, let shown = dash.shownImage, shown.count > 1 {
+                Button {
+                    dash.nextImage()
+                    preview = dash.previewImage()
+                } label: {
+                    NextImageLabel(shown: shown)
+                }
+            }
             VStack(alignment: .leading, spacing: 6) {
                 if let preview {
                     Image(uiImage: preview)

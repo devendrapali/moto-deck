@@ -33,7 +33,8 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var dash: DashController
     @Query private var bikes: [Bike]
-    @Query(sort: \DashImage.createdAt) private var dashImages: [DashImage]
+    @Query(sort: [SortDescriptor(\DashImage.sortOrder), SortDescriptor(\DashImage.createdAt)])
+    private var dashImages: [DashImage]
     @AppStorage("acceptedTermsVersion") private var acceptedTerms: Int = 0
 
     var body: some View {
@@ -67,7 +68,7 @@ struct RootView: View {
         } message: {
             Text(model.shareError ?? "")
         }
-        .onChange(of: dashImages.map { "\($0.caption)|\($0.cropZoom ?? 1)|\($0.cropX ?? 0.5)|\($0.cropY ?? 0.5)" }) { _, _ in
+        .onChange(of: dashImages.map { "\($0.createdAt.timeIntervalSince1970)|\($0.caption)|\($0.cropZoom ?? 1)|\($0.cropX ?? 0.5)|\($0.cropY ?? 0.5)" }) { _, _ in
             pushImages()
         }
         .sheet(isPresented: Binding(get: { acceptedTerms < AppInfo.termsVersion }, set: { _ in })) {
@@ -132,7 +133,7 @@ struct RootView: View {
 
     private func pushImages() {
         dash.setImages(dashImages.compactMap { image in
-            image.imageData.map { ($0, image.caption, image.crop) }
+            image.imageData.map { (id: image.createdAt, data: $0, caption: image.caption, crop: image.crop) }
         })
     }
 }

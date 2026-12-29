@@ -24,6 +24,15 @@ final class DashController: ObservableObject {
     /// Fuel range from the dash: the latest value, kept after disconnecting
     /// (with the time it was heard) so Home can show it between rides.
     @Published private(set) var fuelRange: FuelRange? = FuelRange.saved
+    /// The picture "My images" is on (nil = no pictures).
+    @Published private(set) var shownImage: ShownImage?
+
+    struct ShownImage: Equatable {
+        /// `DashImage.createdAt` of the picture.
+        let id: Date
+        let number: Int
+        let count: Int
+    }
 
     private var link: DashLink?
     private var encoder: DashVideoEncoder?     // only touched on videoQueue
@@ -38,7 +47,7 @@ final class DashController: ObservableObject {
     private let lock = NSLock()
     private var frameData = DashFrameData()
     private var navValues = DashNav()
-    private var images: [(UIImage, String)] = []
+    private var images: [(id: Date, image: UIImage, caption: String)] = []
     private var imageIndex = 0
 
     // Automatic reconnect after the dash goes quiet (bike off, out of range).
@@ -608,14 +617,18 @@ final class DashController: ObservableObject {
                        nav.remainingMeters / 1000, here))
     }
 
-    func setImages(_ list: [(Data, String, DashImageCrop)]) {
+    /// `id` = `DashImage.createdAt`, so the same picture stays on the dash when
+    /// the order changes.
+    func setImages(_ list: [(id: Date, data: Data, caption: String, crop: DashImageCrop)]) {
         // Each picture cut to the 526×300 frame with the rider's zoom and
         // position (default: fills the frame, centred).
-        let prepared: [(UIImage, String)] = list.compactMap { data, caption, crop in
-            guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
-            return (crop.render(image), caption)
+        let prepared: [(id: Date, image: UIImage, caption: String)] = list.compactMap { item in
+            guard let image = UIImage(data: item.data), image.size.width > 0, image.size.height > 0 else { return nil }
+            return (id: item.id, image: item.crop.render(image), caption: item.caption)
         }
+        let shownID = shownImage?.id
         images = prepared
+        if let index = prepared.firstIndex(where: { $0.id == shownID }) { imageIndex = index }
         if imageIndex >= images.count { imageIndex = 0 }
         applyImage()
     }
@@ -623,15 +636,34 @@ final class DashController: ObservableObject {
     private func applyImage() {
         let current = images.isEmpty ? nil : images[imageIndex]
         mutate {
-            $0.image = current?.0
-            $0.imageCaption = current?.1 ?? ""
+            $0.image = current?.image
+            $0.imageCaption = current?.caption ?? ""
         }
+        shownImage = current.map { ShownImage(id: $0.id, number: imageIndex + 1, count: images.count) }
     }
 
     func nextImage() {
         guard !images.isEmpty else { return }
         imageIndex = (imageIndex + 1) % images.count
         applyImage()
+    }
+
+    /// The picture "My images" is on, as the dash would show it, whatever
+    /// screen the dash is on now. A picture without a caption gets a sample
+    /// one, so the caption position can be judged.
+    func previewMyImage() -> UIImage? {
+        lock.lock()
+        let picture = frameData.image
+        let caption = frameData.imageCaption
+        lock.unlock()
+        guard let picture else { return nil }
+        var data = DashFrameData()
+        data.screen = .images
+        data.image = picture
+        data.imageCaption = caption.isEmpty ? "Caption" : caption
+        data.captionPlace = AppSettings.dashCaptionPlace
+        data.safeInset = AppSettings.dashSafeInset
+        return DashRenderer().makeImage(data)
     }
 
     func previewImage() -> UIImage {

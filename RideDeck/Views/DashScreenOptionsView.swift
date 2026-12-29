@@ -88,7 +88,8 @@ struct DashMapSettingsView: View {
 struct DashImagesSettingsView: View {
     @Environment(\.modelContext) private var context
     @EnvironmentObject private var dash: DashController
-    @Query(sort: \DashImage.createdAt) private var images: [DashImage]
+    @Query(sort: [SortDescriptor(\DashImage.sortOrder), SortDescriptor(\DashImage.createdAt)])
+    private var images: [DashImage]
     @AppStorage(SettingsKey.dashCaptionPlace) private var place = CaptionPlace.bottomRight.rawValue
 
     @State private var captionFor: DashImage?
@@ -100,18 +101,34 @@ struct DashImagesSettingsView: View {
             Section {
                 ForEach(images) { image in row(image) }
                     .onDelete { idx in for i in idx { context.delete(images[i]) } }
+                    .onMove(perform: move)
                 PhotoPickerButton(maxDimension: 1052, onPick: { data in
-                    context.insert(DashImage(imageData: data))
+                    let image = DashImage(imageData: data)
+                    context.insert(image)
+                    saveOrder(images.filter { $0 !== image } + [image])
                 }) {
                     Label("Add image", systemImage: "plus")
-                }
-                if dash.screen == .images && images.count > 1 {
-                    Button("Next image") { dash.nextImage() }
                 }
             } header: {
                 Text("Pictures")
             } footer: {
-                Text("Tap a picture (or the crop button) to zoom and move it, so the right part shows on the round screen. The text button changes its caption. Swipe left to delete. While riding, press the joystick down to flip through them.")
+                Text("Tap a picture (or the crop button) to zoom and move it, so the right part shows on the round screen. The text button changes its caption. Swipe left to delete. To change the order, tap Edit at the top right and drag the handles. While riding, press the joystick down to flip through them in this order.")
+            }
+
+            if let shown = dash.shownImage, let picture = dash.previewMyImage() {
+                Section {
+                    Image(uiImage: picture)
+                        .resizable()
+                        .aspectRatio(526.0 / 300.0, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    if shown.count > 1 {
+                        Button { dash.nextImage() } label: { NextImageLabel(shown: shown) }
+                    }
+                } header: {
+                    Text("Picture on the dash")
+                } footer: {
+                    Text("This is the picture the dash shows on its My images screen, with the caption position picked below. The darkened parts are hidden by the round screen and the dash's turn bubble.")
+                }
             }
 
             Section {
@@ -126,19 +143,14 @@ struct DashImagesSettingsView: View {
                         }
                     }
                 }
-                if let example {
-                    Image(uiImage: example)
-                        .resizable()
-                        .aspectRatio(526.0 / 300.0, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                }
             } header: {
                 Text("Caption position")
             } footer: {
-                Text("Used for all pictures. The darkened parts are hidden by the round screen and the dash's turn bubble.")
+                Text("Used for all pictures.")
             }
         }
         .navigationTitle("My images options")
+        .toolbar { if images.count > 1 { EditButton() } }
         .sheet(item: $cropFor) { image in DashImageCropView(image: image) }
         .alert("Caption", isPresented: Binding(get: { captionFor != nil }, set: { if !$0 { captionFor = nil } })) {
             TextField("Caption", text: $captionText)
@@ -170,16 +182,28 @@ struct DashImagesSettingsView: View {
         }
     }
 
-    /// The first picture with a caption, as the dash will show it.
-    private var example: UIImage? {
-        guard let image = images.first(where: { !$0.caption.isEmpty }) ?? images.first,
-              let data = image.imageData, let source = UIImage(data: data) else { return nil }
-        var d = DashFrameData()
-        d.screen = .images
-        d.image = image.crop.render(source)
-        d.imageCaption = image.caption.isEmpty ? "Caption" : image.caption
-        d.captionPlace = CaptionPlace(rawValue: place) ?? .bottomRight
-        d.safeInset = AppSettings.dashSafeInset
-        return DashRenderer().makeImage(d)
+    private func move(from: IndexSet, to: Int) {
+        var list = images
+        list.move(fromOffsets: from, toOffset: to)
+        saveOrder(list)
+    }
+
+    /// Numbers all pictures in this order; RootView then sends them to the dash.
+    private func saveOrder(_ list: [DashImage]) {
+        for (i, image) in list.enumerated() { image.sortOrder = i }
+        try? context.save()
+    }
+}
+
+/// "Next image … 2 of 3", used on the Dash page and in the My images options.
+struct NextImageLabel: View {
+    let shown: DashController.ShownImage
+
+    var body: some View {
+        HStack {
+            Label("Next image", systemImage: "arrow.right.circle")
+            Spacer()
+            Text("\(shown.number) of \(shown.count)").foregroundStyle(.secondary)
+        }
     }
 }

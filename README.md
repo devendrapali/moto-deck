@@ -86,9 +86,9 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
 - Pairs with the Tripper TFT over the bike's Wi-Fi and streams a picture to it.
 - **Dash screens**, switched with the handlebar joystick:
   - Google map with your route: heading-up, zooming with your speed. Small boxes at the bottom right show your altitude and arrival time.
-  - Big turn arrow with the distance to the turn.
+  - Your own photos with a caption. Pinch and drag each one so the right part shows on the round screen, put them in the order you like, and choose where the caption goes (**More → Himalayan dash → What the dash shows**, pick My images, then **My images options**).
   - Ride stats you choose: one big item and up to six small ones from speed, trip, ride time, average and top speed, phone time and battery, fuel range, altitude, climb, distance and arrival time, next stop, odometer and next service (**More → Himalayan dash → What the dash shows**, pick Ride stats, then **Ride stats options**).
-  - Your own photos with a caption. Pinch and drag each one so the right part shows on the round screen, and choose where the caption goes (**More → Himalayan dash → What the dash shows**, pick My images, then **My images options**).
+  - Big turn arrow with the distance to the turn.
 - **Day and night map:** the dash map can follow sunrise and sunset, like the bike's own auto light/dark mode, or stay dark or light.
 - **Works with the phone locked:** the map along your route is downloaded when navigation starts and kept for 14 days.
 - **Auto-reconnect** if the link drops, and a dated connection log for every ride to help with troubleshooting.

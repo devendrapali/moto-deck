@@ -176,15 +176,15 @@ struct DocumentDTO: Codable {
 
 struct DashImageDTO: Codable {
     var createdAt: Date, caption: String, imageData: Data?
-    var cropZoom: Double?, cropX: Double?, cropY: Double?
+    var cropZoom: Double?, cropX: Double?, cropY: Double?, sortOrder: Int?
     init(_ m: DashImage) {
         createdAt = m.createdAt; caption = m.caption; imageData = m.imageData
-        cropZoom = m.cropZoom; cropX = m.cropX; cropY = m.cropY
+        cropZoom = m.cropZoom; cropX = m.cropX; cropY = m.cropY; sortOrder = m.sortOrder
     }
     func make() -> DashImage {
         let m = DashImage(imageData: imageData, caption: caption)
         m.createdAt = createdAt
-        m.cropZoom = cropZoom; m.cropX = cropX; m.cropY = cropY
+        m.cropZoom = cropZoom; m.cropX = cropX; m.cropY = cropY; m.sortOrder = sortOrder
         return m
     }
 }

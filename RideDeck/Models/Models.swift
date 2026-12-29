@@ -397,6 +397,8 @@ final class DashImage {
     var cropZoom: Double?
     var cropX: Double?
     var cropY: Double?
+    /// Place in the rider's order; nil (older installs) = by date added.
+    var sortOrder: Int?
 
     init(imageData: Data?, caption: String = "") {
         self.createdAt = Date()
@@ -405,6 +407,7 @@ final class DashImage {
         self.cropZoom = nil
         self.cropX = nil
         self.cropY = nil
+        self.sortOrder = nil
     }
 
     var crop: DashImageCrop {

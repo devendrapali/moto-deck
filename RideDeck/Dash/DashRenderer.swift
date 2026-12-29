@@ -6,6 +6,10 @@ enum DashScreen: Int, CaseIterable, Identifiable {
     case navigation, routeSketch, stats, images
     var id: Int { rawValue }
 
+    /// The order in the app's screen pickers and on the bike (joystick
+    /// right = next, left = previous, wrapping round).
+    static let allCases: [DashScreen] = [.routeSketch, .images, .stats, .navigation]
+
     var title: String {
         switch self {
         case .navigation: return "Turn arrow"
