@@ -50,12 +50,12 @@ enum BackupPart: String, CaseIterable, Identifiable {
                     SettingsKey.dashTiles, SettingsKey.autoBackup, SettingsKey.backupReminder,
                     "plannerMapStyle", "plannerTraffic", "acceptedTermsVersion"]
         case .dashSettings:
-            return [SettingsKey.dashSSID, SettingsKey.dashPassword, SettingsKey.dashIP, SettingsKey.dashMode,
+            return [SettingsKey.dashSSID, SettingsKey.dashIP, SettingsKey.dashMode,
                     SettingsKey.dashFPS, SettingsKey.dashHostname, SettingsKey.dashReplyCommands,
-                    SettingsKey.dashAutoConnect, SettingsKey.dashJoinWiFi, SettingsKey.dashSafeInset,
+                    SettingsKey.dashSafeInset,
                     SettingsKey.dashEncoder, SettingsKey.dashVideoKbps,
                     SettingsKey.dashMapTiles, SettingsKey.dashMapTheme, SettingsKey.dashTraffic, SettingsKey.mapKeepDays,
-                    SettingsKey.dashKmFormat, SettingsKey.leftHandTraffic,
+                    SettingsKey.leftHandTraffic,
                     SettingsKey.dashLostAlert, SettingsKey.lowRangeKm,
                     SettingsKey.dashStatsBig, SettingsKey.dashStatsSmall, SettingsKey.dashCaptionPlace]
         default: return []
@@ -129,12 +129,12 @@ enum SettingDefaults {
             "plannerMapStyle": PlannerMapStyle.standard.rawValue, "plannerTraffic": false,
             SettingsKey.emergencyNumbers: (try? JSONEncoder().encode(EmergencyNumber.nepalDefaults)) ?? Data(),
 
-            SettingsKey.dashSSID: "", SettingsKey.dashPassword: "", SettingsKey.dashIP: "192.168.1.1",
+            SettingsKey.dashSSID: "", SettingsKey.dashIP: "192.168.1.1",
             SettingsKey.dashMode: "auto", SettingsKey.dashFPS: 4, SettingsKey.dashHostname: "iPhone",
             SettingsKey.dashReplyCommands: false, SettingsKey.dashSafeInset: AppSettings.defaultSafeInset,
             SettingsKey.dashEncoder: "software", SettingsKey.dashVideoKbps: 500,
             SettingsKey.dashMapTiles: true, SettingsKey.dashMapTheme: "auto", SettingsKey.dashTraffic: false,
-            SettingsKey.mapKeepDays: 14, SettingsKey.dashKmFormat: BubbleKmFormat.km.rawValue,
+            SettingsKey.mapKeepDays: 14,
             SettingsKey.leftHandTraffic: true, SettingsKey.dashLostAlert: true, SettingsKey.lowRangeKm: 40,
             SettingsKey.dashStatsBig: DashStat.defaultBig.rawValue,
             SettingsKey.dashStatsSmall: DashStat.defaultSmall.map(\.rawValue).joined(separator: ","),

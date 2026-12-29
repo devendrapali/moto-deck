@@ -22,15 +22,11 @@ enum SettingsKey {
     static let dashSafeInset = "dashSafeInsetV2"
     static let dashReplyCommands = "dashReplyCommands"
     static let dashHostname = "dashHostname"
-    static let dashAutoConnect = "dashAutoConnect"
     static let dashEncoder = "dashEncoder"          // "software" (works locked) or "hardware"
     static let dashVideoKbps = "dashVideoKbps"
     static let dashMapTiles = "dashMapTiles"
     static let dashMapTheme = "dashMapTheme"        // "auto" (sunrise/sunset), "dark", "light"
     static let dashTraffic = "dashTraffic"          // live traffic colours on the dash map
-    static let dashPassword = "dashPassword"
-    static let dashJoinWiFi = "dashJoinWiFi"        // ask iOS to join the dash Wi-Fi on Connect
-    static let dashKmFormat = "dashKmFormat"        // BubbleKmFormat raw value
     static let leftHandTraffic = "dashLeftHandTraffic" // roundabout icons go clockwise
     static let dashLostAlert = "dashLostAlert"         // notify when the dash drops mid-ride
     static let lowRangeKm = "lowRangeAlertKm"          // warn below this fuel range (0 = off)
@@ -85,22 +81,14 @@ enum AppSettings {
     static var dashCaptionPlace: CaptionPlace {
         CaptionPlace(rawValue: d.string(forKey: SettingsKey.dashCaptionPlace) ?? "") ?? .bottomRight
     }
-    /// How the turn bubble gets 1 km and more. Default A (km, units matched
-    /// in both packets); the distance format test shows which one the dash takes.
     /// Drive on the left (Nepal, India, UK…): clockwise roundabout icons.
     static var leftHandTraffic: Bool { d.object(forKey: SettingsKey.leftHandTraffic) as? Bool ?? true }
     /// Lock-screen alert when the dash stays lost for 30 s while navigating and moving.
     static var dashLostAlert: Bool { d.object(forKey: SettingsKey.dashLostAlert) as? Bool ?? true }
     /// Notify when the dash's fuel range drops below this (km); 0 = off.
     static var lowRangeKm: Int { d.object(forKey: SettingsKey.lowRangeKm) as? Int ?? 40 }
-    static var dashKmFormat: BubbleKmFormat {
-        BubbleKmFormat(rawValue: d.string(forKey: SettingsKey.dashKmFormat) ?? "") ?? .km
-    }
-    /// Dash Wi-Fi password (the Tripper's is 12345678).
-    static var dashPassword: String {
-        let v = d.string(forKey: SettingsKey.dashPassword) ?? ""
-        return v.isEmpty ? "12345678" : v
-    }
+    /// Dash Wi-Fi password (every Tripper uses this one).
+    static let dashPassword = "12345678"
     /// Off: the join needs the Hotspot Configuration entitlement, which a free
     /// Apple ID can't sign (code 8, 2026-12-22). The switch is hidden in Dash
     /// settings until a paid-account build brings it back.

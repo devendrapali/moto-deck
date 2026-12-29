@@ -8,15 +8,9 @@ struct DashView: View {
     @EnvironmentObject private var dash: DashController
 
     @AppStorage(SettingsKey.dashSSID) private var ssid = ""
-    @AppStorage(SettingsKey.dashIP) private var ip = "192.168.1.1"
-    @AppStorage(SettingsKey.dashMode) private var mode = "auto"
     @AppStorage(SettingsKey.dashFPS) private var fps = 4
-    @AppStorage(SettingsKey.dashSafeInset) private var safeInset = AppSettings.defaultSafeInset
-    @AppStorage(SettingsKey.dashReplyCommands) private var replyCommands = false
-    @AppStorage(SettingsKey.dashHostname) private var hostname = "iPhone"
     @AppStorage(SettingsKey.dashEncoder) private var encoderMode = "software"
     @AppStorage(SettingsKey.dashVideoKbps) private var videoKbps = 500
-    @AppStorage(SettingsKey.dashKmFormat) private var kmFormat = BubbleKmFormat.km.rawValue
     @AppStorage(SettingsKey.leftHandTraffic) private var leftHandTraffic = true
     @AppStorage(SettingsKey.dashLostAlert) private var dashLostAlert = true
     @AppStorage(SettingsKey.lowRangeKm) private var lowRangeKm = 40
@@ -37,40 +31,39 @@ struct DashView: View {
                 TextField("Dash Wi-Fi name, e.g. RE_1234_250101", text: $ssid)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                TextField("Dash IP", text: $ip)
-                    .keyboardType(.numbersAndPunctuation)
-                Picker("Connection", selection: $mode) {
-                    Text("Automatic (direct)").tag("auto")
-                    Text("Broadcast").tag("broadcast")
-                    Text("Direct").tag("unicast")
-                }
                 Stepper("Frame rate: \(fps) fps", value: $fps, in: 2...12)
-                TextField("Name shown on dash", text: $hostname)
-                Toggle("Answer extra dash commands", isOn: $replyCommands)
                 Toggle("Alert me when the dash drops", isOn: $dashLostAlert)
                 Stepper(lowRangeKm == 0 ? "Low fuel range alert: off" : "Low fuel range alert: \(lowRangeKm) km",
                         value: $lowRangeKm, in: 0...150, step: 10)
             } header: {
                 Text("Connection settings")
             } footer: {
-                Text("The Wi-Fi name must match exactly – it is part of the pairing handshake. Tip: in iPhone Settings → Wi-Fi, turn Auto-Join off for public hotspots along your route so the phone stays on the dash Wi-Fi. If the bike is switched off or the phone loses the dash Wi-Fi, Moto Deck notices within about 10 seconds and reconnects by itself for up to 20 minutes. 4 fps is what the official app uses; drop back to 4 if the dash flickers. Try \"Answer extra dash commands\" if your firmware won't stay connected. \"Alert me when the dash drops\" sends a lock-screen notification if the dash stays lost for 30 seconds while you are navigating and moving, so you can fix the Wi-Fi at the next stop (needs notifications allowed). \"Low fuel range alert\" sends one notification when the range the dash shows falls to that many km (set 0 to turn it off); it is armed again after you refuel.")
+                Text("The Wi-Fi name must match exactly – it is part of the pairing handshake. Tip: in iPhone Settings → Wi-Fi, turn Auto-Join off for public hotspots along your route so the phone stays on the dash Wi-Fi. If the bike is switched off or the phone loses the dash Wi-Fi, Moto Deck notices within about 10 seconds and reconnects by itself for up to 20 minutes. 4 fps is what the official app uses; drop back to 4 if the dash flickers. \"Alert me when the dash drops\" sends a lock-screen notification if the dash stays lost for 30 seconds while you are navigating and moving, so you can fix the Wi-Fi at the next stop (needs notifications allowed). \"Low fuel range alert\" sends one notification when the range the dash shows falls to that many km (set 0 to turn it off); it is armed again after you refuel.")
             }
 
             Section {
-                Picker("Video encoder", selection: $encoderMode) {
-                    Text("Software (works locked)").tag("software")
-                    Text("Hardware").tag("hardware")
-                }
                 if encoderMode == "software" {
                     Stepper("Video quality: \(videoKbps) kbit/s", value: $videoKbps, in: 200...1500, step: 100)
                 }
             } header: {
                 Text("Video")
             } footer: {
-                Text("The software encoder keeps the dash picture running with the phone locked in your pocket. The hardware encoder uses a little less battery but iOS pauses it when the screen locks. Lower the quality if the dash picture stutters. Encoder and quality changes apply on the next connect.")
+                Text("Lower the quality if the dash picture stutters. Changes apply on the next connect.")
             }
 
             turnBubbleSection
+
+            Section {
+                NavigationLink {
+                    DashAdvancedView()
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Advanced", systemImage: "gearshape.2")
+                        Text("Connection type, dash IP, name on the dash, video encoder")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
         }
         .navigationTitle("Himalayan dash")
         .onAppear {
@@ -144,7 +137,7 @@ struct DashView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Label("Tests & logs", systemImage: "checklist")
-                    Text("Self-test, clock, alignment grid, distance format, turn icons, connection logs")
+                    Text("Self-test, clock, alignment grid, turn icons, connection logs")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -153,14 +146,11 @@ struct DashView: View {
 
     private var turnBubbleSection: some View {
         Section {
-            Picker("Distance format", selection: $kmFormat) {
-                ForEach(BubbleKmFormat.allCases) { Text($0.title).tag($0.rawValue) }
-            }
             Toggle("Traffic drives on the left", isOn: $leftHandTraffic)
         } header: {
             Text("Turn bubble")
         } footer: {
-            Text("Format A shows \"1.7 km\" and \"650 m\" correctly on the Himalayan 450. \"Traffic drives on the left\" picks clockwise roundabout icons (Nepal, India, UK); turn it off where traffic keeps right. To test these on the dash, open Tests & logs.")
+            Text("\"Traffic drives on the left\" picks clockwise roundabout icons (Nepal, India, UK); turn it off where traffic keeps right. To see the icons on the dash, open Tests & logs.")
         }
     }
 }

@@ -228,9 +228,9 @@ You are responsible for your Google account, your key and any charges.
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Map look**                     | Auto follows sunrise and sunset; or choose Dark or Light.                                                                                                           |
 | **Show traffic on the dash**     | Off by default. Draws Google's live traffic colours over the dash map; needs mobile data. Without signal the colours disappear and the normal map stays.            |
-| **Video encoder**                | **Software** (default) keeps working with the phone locked. Hardware uses less battery, but iOS stops it when the phone is locked.                                  |
+| **Advanced → Video encoder**     | **Software** (default) keeps working with the phone locked. Hardware uses less battery, but iOS stops it when the phone is locked.                                  |
 | **Frame rate / Video quality**   | Lower them if the picture stutters.                                                                                                                                 |
-| **Connection**                   | Automatic uses a direct connection. Try Broadcast only if pairing never starts.                                                                                     |
+| **Advanced → Connection**        | Automatic uses a direct connection. Try Broadcast only if pairing never starts.                                                                                     |
 | **Google map on the dash**       | Turn off to use a plain route sketch without downloading map tiles.                                                                                                 |
 | **Low fuel range alert**         | 40 km by default; set 0 to turn it off. One notification when the dash's range falls to that limit, armed again after refuelling.                                   |
 | **Alert me when the dash drops** | On by default. If the dash connection is lost for 30 seconds while you're navigating and moving, a lock-screen notification tells you. Needs notifications allowed. |

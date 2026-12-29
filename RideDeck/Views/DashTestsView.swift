@@ -7,9 +7,6 @@ struct DashTestsView: View {
     @EnvironmentObject private var dash: DashController
 
     @AppStorage(SettingsKey.dashSafeInset) private var safeInset = AppSettings.defaultSafeInset
-    @AppStorage(SettingsKey.dashKmFormat) private var kmFormat = BubbleKmFormat.km.rawValue
-    @AppStorage(SettingsKey.leftHandTraffic) private var leftHandTraffic = true
-    @State private var iconTestSeconds = 1.5
     @State private var selfTest: [String] = []
     @State private var selfTestAlert = false
 
@@ -19,9 +16,7 @@ struct DashTestsView: View {
             selfTestSection
             clockSection
             gridSection
-            distanceSection
             iconCheckSection
-            iconTestSection
             logsSection
         }
         .navigationTitle("Tests & logs")
@@ -51,7 +46,7 @@ struct DashTestsView: View {
                 Text(message).font(.footnote).foregroundStyle(.orange)
             }
         } footer: {
-            Text("Tests marked \"needs the dash\" work only while connected. Every connection is saved as its own log, so you can send it to me after the tests.")
+            Text("Tests marked \"needs the dash\" work only while connected. Every connection is saved as its own log, so you can read or share it after the tests.")
         }
     }
 
@@ -83,22 +78,15 @@ struct DashTestsView: View {
     private var clockSection: some View {
         Section {
             TestInfo(
-                what: "Moto Deck now sends this phone's time to the dash every time it connects (the old copied packet set the clock to 02:51). The button sends it again without reconnecting.",
+                what: "Moto Deck sends this phone's time to the dash every time it connects. The button sends it again without reconnecting.",
                 steps: [
                     "Before connecting, note the time on the dash clock.",
                     "Connect, and check the dash clock still shows the right time.",
                     "Wrong? Tap \"Send phone time\" and look again.",
-                    "Tell me what the clock showed.",
                 ],
                 needsDash: true)
             Button("Send phone time") { dash.sendPhoneTime() }
                 .disabled(!dash.isConnected)
-            DisclosureGroup("Older guesses (0A 02 – did nothing)") {
-                ForEach(K1G.ClockLayout.allCases) { layout in
-                    Button("Send phone time – \(layout.title)") { dash.sendClockTest(layout) }
-                        .disabled(!dash.isConnected)
-                }
-            }
         } header: {
             Text("2. Dash clock")
         }
@@ -131,45 +119,17 @@ struct DashTestsView: View {
         }
     }
 
-    // MARK: 4. Distance format
-
-    private var distanceSection: some View {
-        Section {
-            TestInfo(
-                what: "In plain metres the turn bubble stops at 999 m. This shows formats A to D, each with 1.7 km and then 650 m, 3 s each (about 25 s). A is confirmed to work and is the default.",
-                steps: [
-                    "Start the test and film the turn bubble.",
-                    "Pick the letter whose bubble read \"1.7 km\" and \"650 m\". It takes effect at once.",
-                ],
-                needsDash: true)
-            if let step = dash.distanceTestStep, step < DashController.distanceTestSteps.count {
-                let test = DashController.distanceTestSteps[step]
-                LabeledContent("Testing", value: "\(test.format.letter), \(test.meters >= 1000 ? "1.7 km" : "650 m")")
-                Button("Stop test", role: .destructive) { dash.stopDistanceTest() }
-            } else {
-                Button("Start distance format test") { dash.startDistanceTest() }
-                    .disabled(!dash.isConnected)
-            }
-            Picker("Format used", selection: $kmFormat) {
-                ForEach(BubbleKmFormat.allCases) { Text($0.title).tag($0.rawValue) }
-            }
-        } header: {
-            Text("4. Turn distance format")
-        }
-    }
-
-    // MARK: 5. Chosen icons
+    // MARK: 4. Turn icons
 
     private var iconCheckSection: some View {
         Section {
             TestInfo(
                 what: "Shows the 16 turn icons Moto Deck uses (left, right, roundabouts, U-turns…), 3 s each with the name drawn on the dash picture (about 50 s).",
                 steps: [
-                    "Start the check and film the dash.",
-                    "Tell me any name whose icon looks wrong.",
+                    "Start the check and compare each name with the icon in the turn bubble.",
+                    "Use Previous / Next to look at one again.",
                 ],
                 needsDash: true)
-            Toggle("Traffic drives on the left", isOn: $leftHandTraffic)
             if dash.iconTestCode == nil {
                 Button("Check chosen icons") { dash.startIconCheck() }
                     .disabled(!dash.isConnected)
@@ -177,42 +137,16 @@ struct DashTestsView: View {
                 iconTestControls
             }
         } header: {
-            Text("5. Check turn icons")
+            Text("4. Check turn icons")
         } footer: {
-            Text("\"Traffic drives on the left\" picks clockwise roundabout icons (Nepal, India, UK). Turn it off where traffic keeps right.")
-        }
-    }
-
-    // MARK: 6. Full icon test
-
-    private var iconTestSection: some View {
-        Section {
-            TestInfo(
-                what: "Sends every icon code the dash knows (0x00–0x7F) with the number drawn on the picture. Only needed to find icons that aren't mapped yet.",
-                steps: [
-                    "Start the test and film the whole run.",
-                    "Use Previous / Next to step through codes by hand.",
-                ],
-                needsDash: true)
-            if dash.iconTestCode == nil {
-                Picker("Time per code", selection: $iconTestSeconds) {
-                    Text("1.5 s (about 3 min)").tag(1.5)
-                    Text("3 s (about 6 min)").tag(3.0)
-                }
-                Button("Start full turn icon test") { dash.startIconTest(secondsPerCode: iconTestSeconds) }
-                    .disabled(!dash.isConnected)
-            } else {
-                iconTestControls
-            }
-        } header: {
-            Text("6. Full turn icon test")
+            Text("Roundabout icons follow the \"Traffic drives on the left\" switch on the main dash page.")
         }
     }
 
     @ViewBuilder
     private var iconTestControls: some View {
         if let code = dash.iconTestCode {
-            LabeledContent(dash.iconTestName ?? "Sending code", value: String(format: "0x%02X (%d)", code, code))
+            LabeledContent(dash.iconTestName ?? "Turn icon", value: String(format: "0x%02X (%d)", code, code))
             HStack {
                 Button("Previous") { dash.stepIconTest(-1) }
                 Spacer()
@@ -224,7 +158,7 @@ struct DashTestsView: View {
         }
     }
 
-    // MARK: 7. Logs
+    // MARK: 5. Logs
 
     private var logsSection: some View {
         Section {
@@ -234,7 +168,7 @@ struct DashTestsView: View {
                 needsDash: false)
             NavigationLink("Connection log") { DashLogView() }
         } header: {
-            Text("7. Logs to send me")
+            Text("5. Connection logs")
         }
     }
 

@@ -58,8 +58,6 @@ struct DashFrameData {
     /// the dash shows which icon belongs to which code.
     var iconTestCode: Int?
     var iconTestName: String?
-    /// Distance format test: "letter|expected text", drawn big for a video.
-    var distanceTestLabel: String?
     /// Dark or light map (the dash has a day and a night look).
     var mapTheme: MapTheme = .dark
     /// Live traffic colours on the map screen.
@@ -211,11 +209,6 @@ final class DashRenderer {
             drawIconTest(code, name: d.iconTestName, vp: vp)
             return
         }
-        if let label = d.distanceTestLabel {
-            drawDistanceTest(label, vp: vp)
-            return
-        }
-
         switch d.screen {
         case .navigation: drawNavigation(d, vp: vp, ctx: ctx)
         case .routeSketch: drawMap(d, vp: vp, ctx: ctx, live: live)
@@ -821,31 +814,7 @@ final class DashRenderer {
                  color: .lightGray, align: .center, width: 330)
             text("← should match this", at: CGPoint(x: 172, y: 240), size: 17, weight: .medium,
                  color: .orange, width: 300)
-            return
         }
-        text("TURN ICON TEST", at: CGPoint(x: c.x, y: vp.topY(forWidth: 300) + 6), size: 20,
-             color: .orange, align: .center, width: 300)
-        text(String(format: "0x%02X", code), at: CGPoint(x: c.x + 50, y: 85), size: 84,
-             align: .center, width: 330)
-        text("code \(code)", at: CGPoint(x: c.x + 50, y: 190), size: 30, weight: .semibold,
-             color: .lightGray, align: .center, width: 330)
-        text("← the dash's icon for this code", at: CGPoint(x: 172, y: 240), size: 17, weight: .medium,
-             color: .orange, width: 300)
-    }
-
-    private func drawDistanceTest(_ label: String, vp: DashViewport) {
-        let parts = label.split(separator: "|").map(String.init)
-        let letter = parts.first ?? "?"
-        let expected = parts.count > 1 ? parts[1] : ""
-        let c = DashViewport.center
-        text("DISTANCE TEST", at: CGPoint(x: c.x, y: vp.topY(forWidth: 300) + 6), size: 20,
-             color: .orange, align: .center, width: 300)
-        text("Format " + letter, at: CGPoint(x: c.x + 50, y: 70), size: 64,
-             align: .center, width: 330)
-        text("sending " + expected, at: CGPoint(x: c.x + 50, y: 160), size: 30, weight: .semibold,
-             color: .lightGray, align: .center, width: 330)
-        text("← does the bubble match?", at: CGPoint(x: 172, y: 240), size: 17, weight: .medium,
-             color: .orange, width: 300)
     }
 
     private func drawGrid(_ ctx: CGContext, viewport vp: DashViewport, margin: Double) {
