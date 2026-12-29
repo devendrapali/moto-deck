@@ -129,6 +129,7 @@ struct DashImageCropView: View {
         d.screen = .images
         d.image = crop.render(source)
         d.imageCaption = image.caption
+        d.captionPlace = AppSettings.dashCaptionPlace
         d.safeInset = AppSettings.dashSafeInset
         preview = renderer.makeImage(d)
     }

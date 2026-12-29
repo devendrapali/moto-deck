@@ -1,0 +1,185 @@
+import SwiftUI
+import SwiftData
+import UIKit
+
+/// The options of one dash screen (Dash → What the dash shows → "… options").
+/// To give a screen options, add it to `title(for:)` and `body`.
+struct DashScreenOptionsView: View {
+    /// Fixed when the page opens: the joystick may switch the dash to another
+    /// screen meanwhile, and that must not swap this page.
+    @State private var screen: DashScreen
+
+    init(screen: DashScreen) {
+        _screen = State(initialValue: screen)
+    }
+
+    /// Name of the options page; nil when the screen has nothing to set.
+    static func title(for screen: DashScreen) -> String? {
+        switch screen {
+        case .navigation: return nil
+        case .routeSketch: return "Map options"
+        case .stats: return "Ride stats options"
+        case .images: return "My images options"
+        }
+    }
+
+    var body: some View {
+        switch screen {
+        case .navigation: EmptyView()
+        case .routeSketch: DashMapSettingsView()
+        case .stats: DashStatsSettingsView()
+        case .images: DashImagesSettingsView()
+        }
+    }
+}
+
+// MARK: Map
+
+struct DashMapSettingsView: View {
+    @AppStorage(SettingsKey.dashMapTiles) private var mapTiles = true
+    @AppStorage(SettingsKey.dashMapTheme) private var mapTheme = "auto"
+    @AppStorage(SettingsKey.dashTraffic) private var traffic = false
+    @State private var tileCacheText = ""
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("Google map on the dash", isOn: $mapTiles)
+                Picker("Map look", selection: $mapTheme) {
+                    Text("Auto (day / night)").tag("auto")
+                    Text("Dark").tag("dark")
+                    Text("Light").tag("light")
+                }
+            } footer: {
+                Text("Map look \"Auto\" shows the light map from sunrise to sunset and the dark map at night, like the dash's own auto mode (the dash uses a light sensor the app can't read, so in tunnels or heavy cloud they may differ for a while).")
+            }
+            if mapTiles {
+                Section {
+                    Toggle("Show traffic on the dash", isOn: $traffic)
+                    if traffic {
+                        TimelineView(.periodic(from: .now, by: 2)) { _ in
+                            LabeledContent("Traffic", value: TrafficTileStore.shared.status)
+                        }
+                    }
+                } footer: {
+                    Text("Draws Google's live traffic colours over the route. It needs mobile data and is refreshed about every 5 minutes; without signal the colours disappear within 10 minutes and the normal map stays. Traffic counts as map tiles in Google usage and stops by itself at \(TrafficTileStore.monthlyStop.formatted()) tiles a month.")
+                }
+            }
+            Section {
+                if !tileCacheText.isEmpty {
+                    LabeledContent("Downloaded map", value: tileCacheText)
+                }
+                MapKeepDaysPicker()
+                Button("Delete downloaded map", role: .destructive) {
+                    MapTileStore.shared.clearCache()
+                    tileCacheText = MapTileStore.shared.cacheSizeText()
+                }
+            } footer: {
+                Text("When navigation starts, map tiles along the route are downloaded – in Auto both looks (needs \"Map Tiles API\" on your Google key).")
+            }
+        }
+        .navigationTitle("Map options")
+        .onAppear { tileCacheText = MapTileStore.shared.cacheSizeText() }
+    }
+}
+
+// MARK: My images
+
+struct DashImagesSettingsView: View {
+    @Environment(\.modelContext) private var context
+    @EnvironmentObject private var dash: DashController
+    @Query(sort: \DashImage.createdAt) private var images: [DashImage]
+    @AppStorage(SettingsKey.dashCaptionPlace) private var place = CaptionPlace.bottomRight.rawValue
+
+    @State private var captionFor: DashImage?
+    @State private var cropFor: DashImage?
+    @State private var captionText = ""
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(images) { image in row(image) }
+                    .onDelete { idx in for i in idx { context.delete(images[i]) } }
+                PhotoPickerButton(maxDimension: 1052, onPick: { data in
+                    context.insert(DashImage(imageData: data))
+                }) {
+                    Label("Add image", systemImage: "plus")
+                }
+                if dash.screen == .images && images.count > 1 {
+                    Button("Next image") { dash.nextImage() }
+                }
+            } header: {
+                Text("Pictures")
+            } footer: {
+                Text("Tap a picture (or the crop button) to zoom and move it, so the right part shows on the round screen. The text button changes its caption. Swipe left to delete. While riding, press the joystick down to flip through them.")
+            }
+
+            Section {
+                ForEach(CaptionPlace.allCases) { item in
+                    Button { place = item.rawValue } label: {
+                        HStack {
+                            Text(item.title).foregroundStyle(Color.primary)
+                            Spacer()
+                            if place == item.rawValue {
+                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                }
+                if let example {
+                    Image(uiImage: example)
+                        .resizable()
+                        .aspectRatio(526.0 / 300.0, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            } header: {
+                Text("Caption position")
+            } footer: {
+                Text("Used for all pictures. The darkened parts are hidden by the round screen and the dash's turn bubble.")
+            }
+        }
+        .navigationTitle("My images options")
+        .sheet(item: $cropFor) { image in DashImageCropView(image: image) }
+        .alert("Caption", isPresented: Binding(get: { captionFor != nil }, set: { if !$0 { captionFor = nil } })) {
+            TextField("Caption", text: $captionText)
+            Button("Save") { captionFor?.caption = captionText; captionFor = nil }
+            Button("Cancel", role: .cancel) { captionFor = nil }
+        }
+    }
+
+    private func row(_ image: DashImage) -> some View {
+        HStack {
+            if let data = image.imageData, let ui = UIImage(data: data) {
+                Button { cropFor = image } label: {
+                    Image(uiImage: ui).resizable().scaledToFill()
+                        .frame(width: 88, height: 50).clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.borderless)
+            }
+            Text(image.caption.isEmpty ? "No caption" : image.caption)
+                .foregroundStyle(image.caption.isEmpty ? .secondary : .primary)
+            Spacer()
+            Button { cropFor = image } label: { Image(systemName: "crop") }
+                .buttonStyle(.borderless)
+                .padding(.trailing, 8)
+            Button {
+                captionFor = image
+                captionText = image.caption
+            } label: { Image(systemName: "character.cursor.ibeam") }
+            .buttonStyle(.borderless)
+        }
+    }
+
+    /// The first picture with a caption, as the dash will show it.
+    private var example: UIImage? {
+        guard let image = images.first(where: { !$0.caption.isEmpty }) ?? images.first,
+              let data = image.imageData, let source = UIImage(data: data) else { return nil }
+        var d = DashFrameData()
+        d.screen = .images
+        d.image = image.crop.render(source)
+        d.imageCaption = image.caption.isEmpty ? "Caption" : image.caption
+        d.captionPlace = CaptionPlace(rawValue: place) ?? .bottomRight
+        d.safeInset = AppSettings.dashSafeInset
+        return DashRenderer().makeImage(d)
+    }
+}

@@ -37,6 +37,7 @@ enum SettingsKey {
     /// Last fuel range heard from the dash, and when (state, not in backups).
     static let lastFuelRange = "lastFuelRangeKm"
     static let lastFuelRangeAt = "lastFuelRangeAt"
+    static let dashCaptionPlace = "dashCaptionPlace"   // CaptionPlace raw value (My images)
     static let dashStatsBig = "dashStatsBig"           // DashStat raw value
     static let dashStatsSmall = "dashStatsSmall"       // comma list of DashStat raw values
     static let autoBackup = "autoBackup"               // AutoBackup.Frequency raw value
@@ -80,6 +81,10 @@ enum AppSettings {
     /// Live traffic colours on the dash map (off unless the rider wants them:
     /// they use mobile data and map tiles from Google's free allowance).
     static var dashTraffic: Bool { dashMapTiles && d.bool(forKey: SettingsKey.dashTraffic) }
+    /// Where captions go on the "My images" screen.
+    static var dashCaptionPlace: CaptionPlace {
+        CaptionPlace(rawValue: d.string(forKey: SettingsKey.dashCaptionPlace) ?? "") ?? .bottomRight
+    }
     /// How the turn bubble gets 1 km and more. Default A (km, units matched
     /// in both packets); the distance format test shows which one the dash takes.
     /// Drive on the left (Nepal, India, UK…): clockwise roundabout icons.

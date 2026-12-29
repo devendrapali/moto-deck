@@ -619,6 +619,7 @@ final class DashController: ObservableObject {
         let safeInset = AppSettings.dashSafeInset
         let theme = DashMapTheme.current(at: location)
         let showTraffic = AppSettings.dashTraffic
+        let captionPlace = AppSettings.dashCaptionPlace
         let statsBig = DashStat.chosenBig
         let statsSmall = DashStat.chosenSmall
         mutate {
@@ -638,6 +639,7 @@ final class DashController: ObservableObject {
             $0.safeInset = safeInset
             $0.mapTheme = theme
             $0.showTraffic = showTraffic
+            $0.captionPlace = captionPlace
         }
         lock.lock()
         if let nav {
@@ -697,6 +699,7 @@ final class DashController: ObservableObject {
         data.safeInset = AppSettings.dashSafeInset
         data.mapTheme = DashMapTheme.current(at: data.location)
         data.showTraffic = AppSettings.dashTraffic
+        data.captionPlace = AppSettings.dashCaptionPlace
         return renderer.makeImage(data)
     }
 

@@ -4,10 +4,8 @@ import Combine
 import UIKit
 
 struct DashView: View {
-    @Environment(\.modelContext) private var context
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var dash: DashController
-    @Query(sort: \DashImage.createdAt) private var images: [DashImage]
 
     @AppStorage(SettingsKey.dashSSID) private var ssid = ""
     @AppStorage(SettingsKey.dashIP) private var ip = "192.168.1.1"
@@ -18,19 +16,12 @@ struct DashView: View {
     @AppStorage(SettingsKey.dashHostname) private var hostname = "iPhone"
     @AppStorage(SettingsKey.dashEncoder) private var encoderMode = "software"
     @AppStorage(SettingsKey.dashVideoKbps) private var videoKbps = 500
-    @AppStorage(SettingsKey.dashMapTiles) private var mapTiles = true
-    @AppStorage(SettingsKey.dashMapTheme) private var mapTheme = "auto"
-    @AppStorage(SettingsKey.dashTraffic) private var traffic = false
     @AppStorage(SettingsKey.dashKmFormat) private var kmFormat = BubbleKmFormat.km.rawValue
     @AppStorage(SettingsKey.leftHandTraffic) private var leftHandTraffic = true
     @AppStorage(SettingsKey.dashLostAlert) private var dashLostAlert = true
     @AppStorage(SettingsKey.lowRangeKm) private var lowRangeKm = 40
-    @State private var tileCacheText = ""
 
     @State private var preview: UIImage?
-    @State private var captionFor: DashImage?
-    @State private var cropFor: DashImage?
-    @State private var captionText = ""
     private let previewTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     /// The preview only refreshes while this page is on screen: refreshing it
     /// under a pushed page made that page's menus jump (2026-12-28).
@@ -41,7 +32,6 @@ struct DashView: View {
             statusSection
             testsSection
             displaySection
-            imagesSection
 
             Section {
                 TextField("Dash Wi-Fi name, e.g. RE_1234_250101", text: $ssid)
@@ -74,28 +64,10 @@ struct DashView: View {
                 if encoderMode == "software" {
                     Stepper("Video quality: \(videoKbps) kbit/s", value: $videoKbps, in: 200...1500, step: 100)
                 }
-                Toggle("Google map on the dash", isOn: $mapTiles)
-                Picker("Map look", selection: $mapTheme) {
-                    Text("Auto (day / night)").tag("auto")
-                    Text("Dark").tag("dark")
-                    Text("Light").tag("light")
-                }
-                if mapTiles {
-                    Toggle("Show traffic on the dash", isOn: $traffic)
-                    if traffic { LabeledContent("Traffic", value: TrafficTileStore.shared.status) }
-                }
-                if !tileCacheText.isEmpty {
-                    LabeledContent("Downloaded map", value: tileCacheText)
-                }
-                MapKeepDaysPicker()
-                Button("Delete downloaded map", role: .destructive) {
-                    MapTileStore.shared.clearCache()
-                    tileCacheText = MapTileStore.shared.cacheSizeText()
-                }
             } header: {
-                Text("Video & map")
+                Text("Video")
             } footer: {
-                Text("The software encoder keeps the dash picture running with the phone locked in your pocket. The hardware encoder uses a little less battery but iOS pauses it when the screen locks. Lower the quality if the dash picture stutters. Map look \"Auto\" shows the light map from sunrise to sunset and the dark map at night, like the dash's own auto mode (the dash uses a light sensor the app can't read, so in tunnels or heavy cloud they may differ for a while). When navigation starts, map tiles along the route are downloaded – in Auto both looks (needs \"Map Tiles API\" on your Google key). \"Show traffic\" draws Google's live traffic colours over the map and a wider route line. It needs mobile data and is refreshed about every 5 minutes; without signal the colours disappear within 10 minutes and the normal map stays. Traffic counts as map tiles in Google usage and stops by itself at \(TrafficTileStore.monthlyStop.formatted()) tiles a month. Encoder and quality changes apply on the next connect.")
+                Text("The software encoder keeps the dash picture running with the phone locked in your pocket. The hardware encoder uses a little less battery but iOS pauses it when the screen locks. Lower the quality if the dash picture stutters. Encoder and quality changes apply on the next connect.")
             }
 
             turnBubbleSection
@@ -104,16 +76,9 @@ struct DashView: View {
         .onAppear {
             onScreen = true
             preview = dash.previewImage()
-            tileCacheText = MapTileStore.shared.cacheSizeText()
         }
-        .onReceive(previewTimer) { _ in if onScreen && cropFor == nil { preview = dash.previewImage() } }
+        .onReceive(previewTimer) { _ in if onScreen { preview = dash.previewImage() } }
         .onDisappear { onScreen = false }
-        .sheet(item: $cropFor) { image in DashImageCropView(image: image) }
-        .alert("Caption", isPresented: Binding(get: { captionFor != nil }, set: { if !$0 { captionFor = nil } })) {
-            TextField("Caption", text: $captionText)
-            Button("Save") { captionFor?.caption = captionText; captionFor = nil }
-            Button("Cancel", role: .cancel) { captionFor = nil }
-        }
     }
 
     private var statusSection: some View {
@@ -149,11 +114,16 @@ struct DashView: View {
             Picker("Screen", selection: $dash.screen) {
                 ForEach(DashScreen.allCases) { s in Label(s.title, systemImage: s.symbol).tag(s) }
             }
+            // Follows the screen picked above; new screens get their options in
+            // DashScreenOptionsView. One link that always stays in the list, so
+            // switching screens with the joystick can't close an open page.
+            let title = DashScreenOptionsView.title(for: dash.screen)
             NavigationLink {
-                DashStatsSettingsView()
+                DashScreenOptionsView(screen: dash.screen)
             } label: {
-                Label("Ride stats screen", systemImage: "speedometer")
+                Label(title ?? "No options for this screen", systemImage: "slider.horizontal.3")
             }
+            .disabled(title == nil)
             VStack(alignment: .leading, spacing: 6) {
                 if let preview {
                     Image(uiImage: preview)
@@ -161,49 +131,9 @@ struct DashView: View {
                         .aspectRatio(526.0 / 300.0, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
-                Text("Live preview of the 526×300 picture sent to the dash. The darkened parts are hidden by the round screen and the dash's own turn bubble. Use the joystick left/right to switch screens while riding.")
+                Text("Pick a screen to see its options. This is a live preview of the 526×300 picture sent to the dash. The darkened parts are hidden by the round screen and the dash's own turn bubble. Use the joystick left/right to switch screens while riding.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-        }
-    }
-
-    private var imagesSection: some View {
-        Section {
-            ForEach(images) { image in
-                HStack {
-                    if let data = image.imageData, let ui = UIImage(data: data) {
-                        Button { cropFor = image } label: {
-                            Image(uiImage: ui).resizable().scaledToFill()
-                                .frame(width: 88, height: 50).clipShape(RoundedRectangle(cornerRadius: 6))
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                    Text(image.caption.isEmpty ? "No caption" : image.caption)
-                        .foregroundStyle(image.caption.isEmpty ? .secondary : .primary)
-                    Spacer()
-                    Button { cropFor = image } label: { Image(systemName: "crop") }
-                        .buttonStyle(.borderless)
-                        .padding(.trailing, 8)
-                    Button {
-                        captionFor = image
-                        captionText = image.caption
-                    } label: { Image(systemName: "character.cursor.ibeam") }
-                    .buttonStyle(.borderless)
-                }
-            }
-            .onDelete { idx in for i in idx { context.delete(images[i]) } }
-            PhotoPickerButton(maxDimension: 1052, onPick: { data in
-                context.insert(DashImage(imageData: data))
-            }) {
-                Label("Add image", systemImage: "plus")
-            }
-            if dash.screen == .images {
-                Button("Next image") { dash.nextImage() }
-            }
-        } header: {
-            Text("My images")
-        } footer: {
-            Text("Shown on the \"My images\" screen. Tap a picture (or the crop button) to zoom and move it, so the right part shows on the round screen. Press the joystick down to flip through them.")
         }
     }
 

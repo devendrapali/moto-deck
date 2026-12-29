@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// More → Himalayan dash → Ride stats screen: pick the big item and up to
+/// Himalayan dash → What the dash shows → Ride stats options: pick the big item and up to
 /// six small ones, in order. Saved as settings (in backups).
 struct DashStatsSettingsView: View {
     @AppStorage(SettingsKey.dashStatsBig) private var big = DashStat.defaultBig.rawValue
@@ -62,7 +62,7 @@ struct DashStatsSettingsView: View {
                 Text("Items without a value right now show \"–\": distance, arrival and next stop need navigation; fuel range needs the dash connected; altitude needs a good GPS height.")
             }
         }
-        .navigationTitle("Ride stats screen")
+        .navigationTitle("Ride stats options")
         .toolbar { EditButton() }
     }
 
