@@ -119,12 +119,12 @@ struct DashGarageFeed: View {
     private var key: String {
         let odo: Double = bikes.first?.odometerKm ?? -1
         let due = maintenance.map { "\($0.name)|\($0.remainingKm(odometer: odo) ?? 0)" }.joined(separator: ";")
-        return "\(odo)#\(due)"
+        return "\(odo)#\(due)#\(bikes.first?.name ?? "")"
     }
 
     private func push() {
         guard let bike = bikes.first else {
-            dash.setGarage(odometerKm: nil, serviceDueKm: nil, serviceName: "")
+            dash.setGarage(bikeName: "", odometerKm: nil, serviceDueKm: nil, serviceName: "")
             return
         }
         let odo: Double = bike.odometerKm
@@ -133,6 +133,6 @@ struct DashGarageFeed: View {
             guard let km = item.remainingKm(odometer: odo) else { continue }
             if nearest == nil || km < nearest!.km { nearest = (item.name, km) }
         }
-        dash.setGarage(odometerKm: odo, serviceDueKm: nearest?.km, serviceName: nearest?.name ?? "")
+        dash.setGarage(bikeName: bike.name, odometerKm: odo, serviceDueKm: nearest?.km, serviceName: nearest?.name ?? "")
     }
 }

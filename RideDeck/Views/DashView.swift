@@ -105,7 +105,7 @@ struct DashView: View {
     private var displaySection: some View {
         Section("What the dash shows") {
             Picker("Screen", selection: $dash.screen) {
-                ForEach(DashScreen.allCases) { s in Label(s.title, systemImage: s.symbol).tag(s) }
+                ForEach(dash.screens) { s in Label(s.title, systemImage: s.symbol).tag(s) }
             }
             // Follows the screen picked above; new screens get their options in
             // DashScreenOptionsView. One link that always stays in the list, so
@@ -117,6 +117,15 @@ struct DashView: View {
                 Label(title ?? "No options for this screen", systemImage: "slider.horizontal.3")
             }
             .disabled(title == nil)
+            NavigationLink {
+                DashScreensOnOffView()
+            } label: {
+                HStack {
+                    Label("Screens on / off", systemImage: "switch.2")
+                    Spacer()
+                    Text("\(dash.screens.count) of \(DashScreen.allCases.count) on").foregroundStyle(.secondary)
+                }
+            }
             if dash.screen == .images, let shown = dash.shownImage, shown.count > 1 {
                 Button {
                     dash.nextImage()

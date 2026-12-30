@@ -34,6 +34,16 @@ enum SettingsKey {
     static let lastFuelRange = "lastFuelRangeKm"
     static let lastFuelRangeAt = "lastFuelRangeAt"
     static let dashScreen = "dashScreen"               // DashScreen raw value: the screen picked last
+    static let dashScreensOff = "dashScreensOff"       // comma list of DashScreen raw values
+    static let dashNearestFuel = "dashNearestFuel"     // nearest fuel station on the dash map when the range is low
+    static let dashGreetingOnConnect = "dashGreetingOnConnect"
+    static let dashGreetingCustom = "dashGreetingCustom"   // own words instead of "Good morning"
+    static let dashGreetingText = "dashGreetingText"
+    static let dashGreetingName = "dashGreetingName"       // empty = the bike's name
+    static let dashGreetingColor = "dashGreetingColor"     // overlay, "#RRGGBB"
+    static let dashGreetingOpacity = "dashGreetingOpacity" // overlay, 0…0.9
+    static let dashGreetingOutline = "dashGreetingOutline"
+    static let dashGreetingCrop = "dashGreetingCrop"       // DashImageCrop as "zoom,x,y"
     static let dashCaptionPlace = "dashCaptionPlace"   // CaptionPlace raw value (My images)
     static let dashStatsBig = "dashStatsBig"           // DashStat raw value
     static let dashStatsSmall = "dashStatsSmall"       // comma list of DashStat raw values
@@ -80,9 +90,44 @@ enum AppSettings {
     static var dashTraffic: Bool { dashMapTiles && d.bool(forKey: SettingsKey.dashTraffic) }
     /// The dash screen the rider picked last; Map until they pick one.
     static var dashScreen: DashScreen {
-        get { (d.object(forKey: SettingsKey.dashScreen) as? Int).flatMap(DashScreen.init(rawValue:)) ?? .routeSketch }
+        get {
+            let saved = (d.object(forKey: SettingsKey.dashScreen) as? Int).flatMap(DashScreen.init(rawValue:)) ?? .routeSketch
+            return dashScreensOn.contains(saved) ? saved : fallbackScreen
+        }
         set { d.set(newValue.rawValue, forKey: SettingsKey.dashScreen) }
     }
+    /// The screens in the pickers and on the joystick, in order. Never empty.
+    static var dashScreensOn: [DashScreen] {
+        get {
+            let off = (d.string(forKey: SettingsKey.dashScreensOff) ?? "").split(separator: ",").compactMap { Int($0) }
+            let on = DashScreen.allCases.filter { !off.contains($0.rawValue) }
+            return on.isEmpty ? DashScreen.allCases : on
+        }
+        set {
+            let off = DashScreen.allCases.filter { !newValue.contains($0) }.map { String($0.rawValue) }
+            d.set(off.joined(separator: ","), forKey: SettingsKey.dashScreensOff)
+        }
+    }
+    /// Used when the picked screen is switched off: Map, else the first one.
+    static var fallbackScreen: DashScreen {
+        let on = dashScreensOn
+        return on.contains(.routeSketch) ? .routeSketch : on[0]
+    }
+    static var dashNearestFuel: Bool { d.object(forKey: SettingsKey.dashNearestFuel) as? Bool ?? true }
+
+    // Greeting screen
+    static var dashGreetingOnConnect: Bool { d.object(forKey: SettingsKey.dashGreetingOnConnect) as? Bool ?? true }
+    static var dashGreetingCustom: Bool { d.bool(forKey: SettingsKey.dashGreetingCustom) }
+    static var dashGreetingText: String { d.string(forKey: SettingsKey.dashGreetingText) ?? "" }
+    static var dashGreetingName: String { d.string(forKey: SettingsKey.dashGreetingName) ?? "" }
+    static var dashGreetingColor: String { d.string(forKey: SettingsKey.dashGreetingColor) ?? DashGreeting.defaultColor }
+    static var dashGreetingOpacity: Double {
+        let v = d.object(forKey: SettingsKey.dashGreetingOpacity) as? Double ?? DashGreeting.defaultOpacity
+        return min(DashGreeting.maxOpacity, max(0, v))
+    }
+    static var dashGreetingOutline: Bool { d.object(forKey: SettingsKey.dashGreetingOutline) as? Bool ?? true }
+    static var dashGreetingCrop: DashImageCrop { DashImageCrop(text: d.string(forKey: SettingsKey.dashGreetingCrop) ?? "") }
+
     /// Where captions go on the "My images" screen.
     static var dashCaptionPlace: CaptionPlace {
         CaptionPlace(rawValue: d.string(forKey: SettingsKey.dashCaptionPlace) ?? "") ?? .bottomRight

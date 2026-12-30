@@ -31,7 +31,7 @@ enum GoogleAPI: String, CaseIterable, Identifiable {
     var usedFor: String {
         switch self {
         case .routes: return "route previews, navigation, reroutes"
-        case .places: return "searching places"
+        case .places: return "searching places, and the nearest fuel station on the dash when the range is low"
         case .geocoding: return "street names for dropped pins"
         case .mapTiles: return "the map on the dash, and its traffic colours (each tile downloaded)"
         }

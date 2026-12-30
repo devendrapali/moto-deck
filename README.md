@@ -89,6 +89,9 @@ Moto Deck draws the dash picture itself, encodes the video on the phone's CPU an
   - Your own photos with a caption. Pinch and drag each one so the right part shows on the round screen, put them in the order you like, and choose where the caption goes (**More → Himalayan dash → What the dash shows**, pick My images, then **My images options**).
   - Ride stats you choose: one big item and up to six small ones from speed, trip, ride time, average and top speed, phone time and battery, fuel range, altitude, climb, distance and arrival time, next stop, odometer and next service (**More → Himalayan dash → What the dash shows**, pick Ride stats, then **Ride stats options**).
   - Big turn arrow with the distance to the turn.
+  - A greeting: "Good morning" by the clock or your own words, with a name, over a picture you choose. It can also show for a few seconds when the dash connects (pick Greeting, then **Greeting options**).
+- **Screens on / off:** switch off the dash screens you don't use, and the joystick skips them.
+- **Nearest fuel station:** when the dash's fuel range falls to your low fuel limit, the map shows the nearest station and its straight-line distance (needs mobile data and a few Google place searches).
 - **Day and night map:** the dash map can follow sunrise and sunset, like the bike's own auto light/dark mode, or stay dark or light.
 - **Works with the phone locked:** the map along your route is downloaded when navigation starts and kept for 14 days.
 - **Auto-reconnect** if the link drops, and a dated connection log for every ride to help with troubleshooting.
@@ -233,6 +236,7 @@ You are responsible for your Google account, your key and any charges.
 | **Advanced → Connection**        | Automatic uses a direct connection. Try Broadcast only if pairing never starts.                                                                                     |
 | **Google map on the dash**       | Turn off to use a plain route sketch without downloading map tiles.                                                                                                 |
 | **Low fuel range alert**         | 40 km by default; set 0 to turn it off. One notification when the dash's range falls to that limit, armed again after refuelling.                                   |
+| **Nearest fuel station when low** | On by default, in **Map options**. Follows the low fuel range alert; with that alert at 0 it never shows. |
 | **Alert me when the dash drops** | On by default. If the dash connection is lost for 30 seconds while you're navigating and moving, a lock-screen notification tells you. Needs notifications allowed. |
 
 ---

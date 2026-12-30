@@ -4,7 +4,10 @@ import UIKit
 /// "Adjust picture": pinch to zoom, drag to move, and see exactly what the
 /// dash will show (round screen and turn bubble dimmed, caption included).
 struct DashImageCropView: View {
-    @Bindable var image: DashImage
+    private let imageData: Data?
+    private let startCrop: DashImageCrop
+    private let frame: (UIImage) -> DashFrameData
+    private let onSave: (DashImageCrop) -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var source: UIImage?
@@ -12,6 +15,27 @@ struct DashImageCropView: View {
     @State private var gestureStart: DashImageCrop?
     @State private var preview: UIImage?
     private let renderer = DashRenderer()
+
+    /// `frame` puts the cropped picture on the dash screen it belongs to.
+    init(imageData: Data?, crop: DashImageCrop, frame: @escaping (UIImage) -> DashFrameData,
+         onSave: @escaping (DashImageCrop) -> Void) {
+        self.imageData = imageData
+        startCrop = crop
+        self.frame = frame
+        self.onSave = onSave
+    }
+
+    /// A "My images" picture, shown with its caption.
+    init(image: DashImage) {
+        self.init(imageData: image.imageData, crop: image.crop, frame: { picture in
+            var d = DashFrameData()
+            d.screen = .images
+            d.image = picture
+            d.imageCaption = image.caption
+            d.captionPlace = AppSettings.dashCaptionPlace
+            return d
+        }, onSave: { image.crop = $0 })
+    }
 
     var body: some View {
         NavigationStack {
@@ -47,16 +71,16 @@ struct DashImageCropView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        image.crop = crop
+                        onSave(crop)
                         dismiss()
                     }
                     .disabled(source == nil)
                 }
             }
             .onAppear {
-                if let data = image.imageData, let ui = UIImage(data: data) {
+                if let data = imageData, let ui = UIImage(data: data) {
                     source = ui
-                    crop = image.crop.clamped(for: ui.size)
+                    crop = startCrop.clamped(for: ui.size)
                     redraw()
                 }
             }
@@ -125,11 +149,7 @@ struct DashImageCropView: View {
 
     private func redraw() {
         guard let source else { return }
-        var d = DashFrameData()
-        d.screen = .images
-        d.image = crop.render(source)
-        d.imageCaption = image.caption
-        d.captionPlace = AppSettings.dashCaptionPlace
+        var d = frame(crop.render(source))
         d.safeInset = AppSettings.dashSafeInset
         preview = renderer.makeImage(d)
     }

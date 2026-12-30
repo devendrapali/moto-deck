@@ -20,6 +20,7 @@ struct DashScreenOptionsView: View {
         case .routeSketch: return "Map options"
         case .stats: return "Ride stats options"
         case .images: return "My images options"
+        case .greeting: return "Greeting options"
         }
     }
 
@@ -29,6 +30,7 @@ struct DashScreenOptionsView: View {
         case .routeSketch: DashMapSettingsView()
         case .stats: DashStatsSettingsView()
         case .images: DashImagesSettingsView()
+        case .greeting: DashGreetingSettingsView()
         }
     }
 }
@@ -39,6 +41,8 @@ struct DashMapSettingsView: View {
     @AppStorage(SettingsKey.dashMapTiles) private var mapTiles = true
     @AppStorage(SettingsKey.dashMapTheme) private var mapTheme = "auto"
     @AppStorage(SettingsKey.dashTraffic) private var traffic = false
+    @AppStorage(SettingsKey.dashNearestFuel) private var nearestFuel = true
+    @AppStorage(SettingsKey.lowRangeKm) private var lowRangeKm = 40
     @State private var tileCacheText = ""
 
     var body: some View {
@@ -64,6 +68,12 @@ struct DashMapSettingsView: View {
                 } footer: {
                     Text("Draws Google's live traffic colours over the route. It needs mobile data and is refreshed about every 5 minutes; without signal the colours disappear within 10 minutes and the normal map stays. Traffic counts as map tiles in Google usage and stops by itself at \(TrafficTileStore.monthlyStop.formatted()) tiles a month.")
                 }
+            }
+            Section {
+                Toggle("Nearest fuel station when low", isOn: $nearestFuel)
+            } footer: {
+                Text((lowRangeKm == 0 ? "Your low fuel range alert is off, so this never shows. Set it under Connection settings on the Himalayan dash page. " : "Shows only when the dash's fuel range is \(lowRangeKm) km or less (your low fuel range alert). ")
+                     + "The distance is a straight line, so the road can be longer, and Google may not know every station or whether it has fuel. Needs mobile data; it uses a few place searches from Google's free allowance.")
             }
             Section {
                 if !tileCacheText.isEmpty {

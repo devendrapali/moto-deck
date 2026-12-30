@@ -14,11 +14,17 @@ final class DashController: ObservableObject {
     /// Picking one in the app or with the joystick is remembered.
     @Published var screen: DashScreen = AppSettings.dashScreen {
         didSet {
-            mutate { $0.screen = screen }
+            // A pick (or navigation's map) ends a greeting that is still showing.
+            mutate {
+                $0.screen = screen
+                $0.briefScreen = nil
+            }
             if !switchingForNavigation && !Demo.isActive { AppSettings.dashScreen = screen }
         }
     }
     private var switchingForNavigation = false
+    /// The screens the rider left switched on, in order (never empty).
+    @Published private(set) var screens: [DashScreen] = AppSettings.dashScreensOn
     @Published var showGrid = false {
         didSet { mutate { $0.showGrid = showGrid } }
     }
@@ -72,6 +78,15 @@ final class DashController: ObservableObject {
     private var routeLogLines: [String] = []
     private var lastLoggedTurn = ""
 
+    // Greeting screen: its picture (cut to the frame) and the bike's name.
+    private var greetingImage: UIImage?
+    private var bikeName = ""
+    private var greeted = false             // once per Connect, not on reconnects
+    private var greetingGeneration = 0
+
+    private lazy var fuelFinder = FuelFinder(log: { DashLog.shared.add($0) })
+    private var rangeThisConnection: Int?
+
     private let log = DashLog.shared
     private let wifiWatcher = DashWiFiWatcher()
 
@@ -81,6 +96,11 @@ final class DashController: ObservableObject {
     private var lostAlertSent = false
 
     init() {
+        reloadGreeting()
+        NotificationCenter.default.addObserver(forName: .dashSettingsRestored, object: nil, queue: .main) { [weak self] _ in
+            self?.reloadGreeting()
+            self?.screensChanged()
+        }
         frameData.screen = screen       // didSet doesn't run for the first value
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
                                                object: nil, queue: .main) { [weak self] _ in
@@ -126,6 +146,8 @@ final class DashController: ObservableObject {
         wifiWatcher.start(dashIP: AppSettings.dashIP, log: log)
         routeLogLines.forEach { log.add($0) }
         lastLoggedTurn = ""
+        greeted = false
+        rangeThisConnection = nil
         self.routeTitle = routeTitle.isEmpty ? "Moto Deck" : routeTitle
         guard AppSettings.dashJoinWiFi else {
             openLink(requireReply: false)
@@ -226,6 +248,7 @@ final class DashController: ObservableObject {
                 cancelReconnect()
                 state = .connected
                 message = nil
+                greetIfWanted()
                 startVideo()
             case .failed:
                 link = nil
@@ -240,6 +263,7 @@ final class DashController: ObservableObject {
         switch newState {
         case .connected:
             clearLostAlert()
+            greetIfWanted()
             startVideo()
         case .failed:
             stopVideo()
@@ -304,7 +328,8 @@ final class DashController: ObservableObject {
     // MARK: Garage values for the Ride stats screen
 
     /// Odometer and the nearest maintenance item, from SwiftData (main thread).
-    func setGarage(odometerKm: Double?, serviceDueKm: Double?, serviceName: String) {
+    func setGarage(bikeName: String, odometerKm: Double?, serviceDueKm: Double?, serviceName: String) {
+        self.bikeName = bikeName
         mutate {
             $0.odometerKm = odometerKm
             $0.serviceDueKm = serviceDueKm
@@ -324,6 +349,7 @@ final class DashController: ObservableObject {
         let now = Date()
         let changed = fuelRange?.km != km
         fuelRange = FuelRange(km: km, at: now)
+        rangeThisConnection = km
         mutate { $0.fuelRangeKm = km }
         FuelRange.save(km: km, at: now)
         if changed { log.add("Fuel range \(km) km (from the dash)") }
@@ -599,6 +625,9 @@ final class DashController: ObservableObject {
         let captionPlace = AppSettings.dashCaptionPlace
         let statsBig = DashStat.chosenBig
         let statsSmall = DashStat.chosenSmall
+        let greeting = DashGreeting.current(image: greetingImage, bikeName: bikeName)
+        let wantsFuel = isConnected && AppSettings.dashNearestFuel
+        let fuel = wantsFuel ? fuelFinder.update(range: rangeThisConnection, limit: AppSettings.lowRangeKm, here: location) : nil
         mutate {
             $0.speedKmh = speedKmh
             $0.tripKm = tripKm
@@ -611,6 +640,8 @@ final class DashController: ObservableObject {
             $0.topSpeedKmh = topSpeedKmh
             $0.statsBig = statsBig
             $0.statsSmall = statsSmall
+            $0.greeting = greeting
+            $0.fuelStation = fuel
             $0.course = course
             $0.phoneBattery = battery
             $0.safeInset = safeInset
@@ -692,10 +723,73 @@ final class DashController: ObservableObject {
         return DashRenderer().makeImage(data)
     }
 
+    // MARK: Greeting
+
+    /// Reads the greeting picture again (after picking, adjusting, removing
+    /// or restoring it).
+    func reloadGreeting() {
+        greetingImage = FileStore.loadImage(DashGreeting.imageFile).map { AppSettings.dashGreetingCrop.render($0) }
+        objectWillChange.send()
+    }
+
+    /// The Greeting screen with the current settings, for its options page.
+    func previewGreeting() -> UIImage {
+        var data = DashFrameData()
+        data.screen = .greeting
+        data.greeting = greeting(with: greetingImage)
+        data.safeInset = AppSettings.dashSafeInset
+        return DashRenderer().makeImage(data)
+    }
+
+    func greeting(with picture: UIImage?) -> DashGreeting {
+        DashGreeting.current(image: picture, bikeName: bikeName)
+    }
+
+    var hasGreetingImage: Bool { greetingImage != nil }
+
+    /// A few seconds of greeting on the first connection after tapping
+    /// Connect or starting a ride; not when reconnecting or already moving.
+    private func greetIfWanted() {
+        guard !greeted else { return }
+        greeted = true
+        guard AppSettings.dashGreetingOnConnect, screens.contains(.greeting), screen != .greeting,
+              currentSpeedKmh() < 8 else { return }
+        let greeting = DashGreeting.current(image: greetingImage, bikeName: bikeName)
+        mutate {
+            $0.greeting = greeting
+            $0.briefScreen = .greeting
+        }
+        greetingGeneration += 1
+        let generation = greetingGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + DashGreeting.connectSeconds) { [weak self] in
+            guard let self, generation == self.greetingGeneration else { return }
+            self.mutate { $0.briefScreen = nil }
+        }
+    }
+
+    // MARK: Screens on / off
+
+    /// Switches a screen on or off for the pickers and the joystick. The
+    /// last one stays on.
+    func setScreen(_ item: DashScreen, on: Bool) {
+        var list = screens
+        if on { list.append(item) } else { list.removeAll { $0 == item } }
+        guard !list.isEmpty else { return }
+        AppSettings.dashScreensOn = list
+        screensChanged()
+    }
+
+    private func screensChanged() {
+        screens = AppSettings.dashScreensOn
+        if !screens.contains(screen) { screen = AppSettings.fallbackScreen }
+        if !screens.contains(.greeting) { mutate { $0.briefScreen = nil } }
+    }
+
     func previewImage() -> UIImage {
         lock.lock()
         var data = frameData
         lock.unlock()
+        data.greeting = DashGreeting.current(image: greetingImage, bikeName: bikeName)
         data.safeInset = AppSettings.dashSafeInset
         data.mapTheme = DashMapTheme.current(at: data.location)
         data.showTraffic = AppSettings.dashTraffic
@@ -704,8 +798,9 @@ final class DashController: ObservableObject {
     }
 
     /// Starting navigation shows the map, without changing the rider's own
-    /// remembered screen.
+    /// remembered screen. With the Map switched off the dash stays as it is.
     func showMapForNavigation() {
+        guard screens.contains(.routeSketch) else { return }
         switchingForNavigation = true
         screen = .routeSketch
         switchingForNavigation = false
@@ -714,8 +809,16 @@ final class DashController: ObservableObject {
     // MARK: Handlebar joystick
 
     private func handle(_ button: DashButton) {
-        let all = DashScreen.allCases
+        let all = screens
         let index = all.firstIndex(of: screen) ?? 0
+        lock.lock()
+        let greetingShown = frameData.briefScreen != nil
+        lock.unlock()
+        if greetingShown {
+            // The first press only ends the greeting.
+            mutate { $0.briefScreen = nil }
+            return
+        }
         switch button {
         case .right:
             screen = all[(index + 1) % all.count]

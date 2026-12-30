@@ -58,7 +58,10 @@ enum BackupPart: String, CaseIterable, Identifiable {
                     SettingsKey.leftHandTraffic,
                     SettingsKey.dashLostAlert, SettingsKey.lowRangeKm,
                     SettingsKey.dashStatsBig, SettingsKey.dashStatsSmall, SettingsKey.dashCaptionPlace,
-                    SettingsKey.dashScreen]
+                    SettingsKey.dashScreen, SettingsKey.dashScreensOff, SettingsKey.dashNearestFuel,
+                    SettingsKey.dashGreetingOnConnect, SettingsKey.dashGreetingCustom, SettingsKey.dashGreetingText,
+                    SettingsKey.dashGreetingName, SettingsKey.dashGreetingColor, SettingsKey.dashGreetingOpacity,
+                    SettingsKey.dashGreetingOutline, SettingsKey.dashGreetingCrop]
         default: return []
         }
     }
@@ -102,7 +105,8 @@ enum BackupPart: String, CaseIterable, Identifiable {
         case .appSettings, .dashSettings:
             let values = file.settingValues
             let count = settingKeys.filter { values[$0] != nil }.count
-            let photo = self == .appSettings && file.headerImage != nil ? ", header photo" : ""
+            let photo = self == .appSettings ? (file.headerImage != nil ? ", header photo" : "")
+                : (file.greetingImage != nil ? ", greeting picture" : "")
             return count == 0 ? nil : "\(count) settings" + photo
         case .usage:
             return (file.apiUsage ?? [:]).isEmpty ? nil : "Requests per month; the higher count is kept"
@@ -141,6 +145,12 @@ enum SettingDefaults {
             SettingsKey.dashStatsSmall: DashStat.defaultSmall.map(\.rawValue).joined(separator: ","),
             SettingsKey.dashCaptionPlace: CaptionPlace.bottomRight.rawValue,
             SettingsKey.dashScreen: DashScreen.routeSketch.rawValue,
+            SettingsKey.dashScreensOff: "", SettingsKey.dashNearestFuel: true,
+            SettingsKey.dashGreetingOnConnect: true, SettingsKey.dashGreetingCustom: false,
+            SettingsKey.dashGreetingText: "", SettingsKey.dashGreetingName: "",
+            SettingsKey.dashGreetingColor: DashGreeting.defaultColor,
+            SettingsKey.dashGreetingOpacity: DashGreeting.defaultOpacity,
+            SettingsKey.dashGreetingOutline: true, SettingsKey.dashGreetingCrop: DashImageCrop.standard.text,
         ]
     }
 }

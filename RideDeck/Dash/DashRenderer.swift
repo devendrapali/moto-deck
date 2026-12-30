@@ -3,12 +3,13 @@ import CoreLocation
 import CoreVideo
 
 enum DashScreen: Int, CaseIterable, Identifiable {
-    case navigation, routeSketch, stats, images
+    case navigation, routeSketch, stats, images, greeting   // saved as numbers: add new ones at the end
     var id: Int { rawValue }
 
     /// The order in the app's screen pickers and on the bike (joystick
     /// right = next, left = previous, wrapping round).
-    static let allCases: [DashScreen] = [.routeSketch, .images, .stats, .navigation]
+    /// Screens the rider switched off are left out: see `AppSettings.dashScreensOn`.
+    static let allCases: [DashScreen] = [.greeting, .routeSketch, .images, .stats, .navigation]
 
     var title: String {
         switch self {
@@ -16,6 +17,7 @@ enum DashScreen: Int, CaseIterable, Identifiable {
         case .routeSketch: return "Map"
         case .stats: return "Ride stats"
         case .images: return "My images"
+        case .greeting: return "Greeting"
         }
     }
 
@@ -25,6 +27,7 @@ enum DashScreen: Int, CaseIterable, Identifiable {
         case .routeSketch: return "map"
         case .stats: return "speedometer"
         case .images: return "photo.on.rectangle"
+        case .greeting: return "hand.wave"
         }
     }
 }
@@ -32,6 +35,11 @@ enum DashScreen: Int, CaseIterable, Identifiable {
 /// Everything the dash needs to draw one frame.
 struct DashFrameData {
     var screen: DashScreen = .navigation
+    /// Shown instead of `screen` for a few seconds (greeting after connecting).
+    var briefScreen: DashScreen?
+    var greeting = DashGreeting()
+    /// Nearest fuel station, only while the range is low (see FuelFinder).
+    var fuelStation: FuelFinder.Nearest?
     var speedKmh: Double = 0
     var tripKm: Double = 0
     var rideSeconds: Double = 0
@@ -213,7 +221,8 @@ final class DashRenderer {
             drawIconTest(code, name: d.iconTestName, vp: vp)
             return
         }
-        switch d.screen {
+        switch d.briefScreen ?? d.screen {
+        case .greeting: drawGreeting(d.greeting, vp: vp, ctx: ctx)
         case .navigation: drawNavigation(d, vp: vp, ctx: ctx)
         case .routeSketch: drawMap(d, vp: vp, ctx: ctx, live: live)
         case .stats: drawStats(d, vp: vp, ctx: ctx)
@@ -469,6 +478,10 @@ final class DashRenderer {
             }
         }
 
+        if let fuel = d.fuelStation {
+            drawFuelPin(at: screen(MapTileStore.worldPixel(fuel.coordinate, zoom: Double(tileZoom))), color: d.accent, ctx: ctx)
+        }
+
         // 3. Rider marker
         let marker = UIBezierPath()
         marker.move(to: CGPoint(x: anchor.x, y: anchor.y - 17))
@@ -522,9 +535,16 @@ final class DashRenderer {
                  weight: .semibold, align: .right, width: altitudeBox.width - 12)
         }
 
+        // Low fuel: the nearest station, above those boxes.
+        if let fuel = d.fuelStation {
+            let bottom: CGFloat = altitude != nil ? altitudeBox.minY - Self.boxGap
+                : (arrive != nil ? arriveBox.minY - Self.boxGap : Self.boxBottom)
+            drawFuelBox(fuel, rangeKm: d.fuelRangeKm, bottom: bottom, right: altitudeBox.maxX, accent: d.accent, ctx: ctx)
+        }
+
         // 6. Google attribution (required – keep it visible), bottom, between
         //    the dash's turn bubble (left) and the boxes (right).
-        let attrRight = (arrive != nil || altitude != nil ? arriveBox.minX : vp.maxX(from: 250, to: 282)) - 8
+        let attrRight = (arrive != nil || altitude != nil || d.fuelStation != nil ? arriveBox.minX : vp.maxX(from: 250, to: 282)) - 8
         let attrWidth = attrRight - DashViewport.bubble.maxX - 10
         text("Google", at: CGPoint(x: attrRight, y: 256), size: 13, weight: .semibold,
              color: UIColor(white: light ? 0.25 : 0.9, alpha: 1), align: .right, width: attrWidth)
@@ -617,6 +637,103 @@ final class DashRenderer {
                 }
             }
         }
+    }
+
+    // MARK: Nearest fuel station (on the map screen)
+
+    private func drawFuelPin(at point: CGPoint, color: UIColor, ctx: CGContext) {
+        guard CGRect(origin: .zero, size: Self.size).insetBy(dx: -16, dy: -16).contains(point) else { return }
+        let circle = CGRect(x: point.x - 14, y: point.y - 14, width: 28, height: 28)
+        ctx.saveGState()
+        ctx.setFillColor(UIColor.black.cgColor)
+        ctx.fillEllipse(in: circle.insetBy(dx: -2, dy: -2))
+        ctx.setFillColor(color.cgColor)
+        ctx.fillEllipse(in: circle)
+        ctx.restoreGState()
+        drawSymbol("fuelpump.fill", in: circle.insetBy(dx: 6, dy: 6), color: .black)
+    }
+
+    private func drawFuelBox(_ fuel: FuelFinder.Nearest, rangeKm: Int?, bottom: CGFloat, right: CGFloat,
+                             accent: UIColor, ctx: CGContext) {
+        let height: CGFloat = rangeKm == nil ? 28 : 46
+        let box = CGRect(x: right - Self.boxWidth, y: bottom - height, width: Self.boxWidth, height: height)
+        squareBox(box, ctx: ctx)
+        ctx.saveGState()
+        ctx.setFillColor(accent.cgColor)
+        ctx.fill(CGRect(x: box.minX, y: box.minY, width: 3, height: box.height))
+        ctx.restoreGState()
+        drawSymbol("fuelpump.fill", in: CGRect(x: box.minX + 9, y: box.minY + 6, width: 18, height: 18), color: accent)
+        text(Fmt.distance(fuel.meters), at: CGPoint(x: box.maxX - 6, y: box.minY + 4), size: 17,
+             color: accent, align: .right, width: 88)
+        if let rangeKm {
+            text("Range \(rangeKm) km", at: CGPoint(x: box.maxX - 6, y: box.minY + 26), size: 12,
+                 weight: .semibold, color: .lightGray, align: .right, width: 110)
+        }
+    }
+
+    private func drawSymbol(_ name: String, in box: CGRect, color: UIColor) {
+        let config = UIImage.SymbolConfiguration(pointSize: 40, weight: .bold)
+        guard let symbol = UIImage(systemName: name, withConfiguration: config)?
+            .withTintColor(color, renderingMode: .alwaysOriginal), symbol.size.width > 0, symbol.size.height > 0 else { return }
+        let scale: CGFloat = min(box.width / symbol.size.width, box.height / symbol.size.height)
+        let w: CGFloat = symbol.size.width * scale
+        let h: CGFloat = symbol.size.height * scale
+        symbol.draw(in: CGRect(x: box.midX - w / 2, y: box.midY - h / 2, width: w, height: h))
+    }
+
+    // MARK: Greeting screen
+
+    /// Two lines above the dash's turn bubble, over the rider's picture.
+    private func drawGreeting(_ g: DashGreeting, vp: DashViewport, ctx: CGContext) {
+        let full = CGRect(origin: .zero, size: Self.size)
+        if let image = g.image {
+            image.draw(in: full)
+        }
+        if g.overlayOpacity > 0 {
+            ctx.saveGState()
+            ctx.setFillColor(g.overlay.withAlphaComponent(CGFloat(g.overlayOpacity)).cgColor)
+            ctx.fill(full)
+            ctx.restoreGState()
+        }
+        let cx = DashViewport.center.x
+        let hasBoth = !g.line.isEmpty && !g.name.isEmpty
+        if !g.line.isEmpty {
+            let size: CGFloat = hasBoth ? 26 : 44
+            let y: CGFloat = hasBoth ? 50 : 72
+            greetingText(g.line, centerX: cx, y: y, size: size, width: 2 * vp.halfWidth(atY: y) - 30, outline: g.outline, ctx: ctx)
+        }
+        if !g.name.isEmpty {
+            let y: CGFloat = hasBoth ? 84 : 72
+            greetingText(g.name, centerX: cx, y: y, size: 54, width: 2 * vp.halfWidth(atY: y) - 30, outline: g.outline, ctx: ctx)
+        }
+    }
+
+    /// One centred line, shrunk to fit, with an optional black outline drawn
+    /// behind the letters so they keep their full weight.
+    private func greetingText(_ string: String, centerX: CGFloat, y: CGFloat, size: CGFloat, width: CGFloat, outline: Bool,
+                              ctx: CGContext) {
+        let fit = fitted(string, size: size, width: width)
+        let font = UIFont.monospacedDigitSystemFont(ofSize: fit, weight: .bold)
+        let para = NSMutableParagraphStyle()
+        para.alignment = .center
+        para.lineBreakMode = .byTruncatingTail
+        let top: CGFloat = y + (size - fit) * 0.6
+        let box = CGRect(x: centerX - width / 2, y: top, width: width, height: font.lineHeight + 2)
+        let options: NSStringDrawingOptions = [.usesLineFragmentOrigin, .truncatesLastVisibleLine]
+        var attrs: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: para, .foregroundColor: UIColor.white]
+        if outline {
+            // Width in % of the font size: about 3 px each side.
+            let percent: CGFloat = 600 / max(12, fit)
+            var stroke = attrs
+            stroke[.strokeColor] = UIColor.black
+            stroke[.strokeWidth] = percent
+            ctx.saveGState()
+            ctx.setLineJoin(.round)     // no spikes at sharp corners
+            (string as NSString).draw(with: box, options: options, attributes: stroke, context: nil)
+            ctx.restoreGState()
+        }
+        attrs[.foregroundColor] = UIColor.white
+        (string as NSString).draw(with: box, options: options, attributes: attrs, context: nil)
     }
 
     // MARK: Stats screen

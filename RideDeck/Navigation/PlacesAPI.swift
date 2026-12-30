@@ -24,19 +24,37 @@ enum PlacesAPI {
 
     /// Finds places matching `query`, preferring results near `near`.
     static func search(_ query: String, near: CLLocationCoordinate2D?) async throws -> [PlaceResult] {
-        let key = AppSettings.googleApiKey
-        guard !key.isEmpty else { throw RoutesAPIError.missingKey }
         var body: [String: Any] = ["textQuery": query, "languageCode": "en"]
         if let near {
             body["locationBias"] = ["circle": ["center": ["latitude": near.latitude, "longitude": near.longitude],
                                                "radius": 50_000.0]]
         }
+        return try await textSearch(body, fields: "places.displayName,places.formattedAddress,places.location", limit: 8)
+    }
+
+    static let fuelPageSize = 20
+
+    /// The nearest open-for-business fuel stations around `near` (same price
+    /// as a normal search: one "Text Search Pro" request).
+    static func fuelStations(near: CLLocationCoordinate2D) async throws -> [PlaceResult] {
+        let center: [String: Any] = ["latitude": near.latitude, "longitude": near.longitude]
+        let body: [String: Any] = ["textQuery": "petrol station", "languageCode": "en",
+                                   "includedType": "gas_station", "strictTypeFiltering": true,
+                                   "rankPreference": "DISTANCE", "pageSize": fuelPageSize,
+                                   "locationBias": ["circle": ["center": center, "radius": 50_000.0] as [String: Any]]]
+        return try await textSearch(body, fields: "places.displayName,places.location,places.businessStatus", limit: fuelPageSize)
+    }
+
+    /// One Text Search request. Places Google marks as closed are left out.
+    private static func textSearch(_ body: [String: Any], fields: String, limit: Int) async throws -> [PlaceResult] {
+        let key = AppSettings.googleApiKey
+        guard !key.isEmpty else { throw RoutesAPIError.missingKey }
         var req = URLRequest(url: URL(string: "https://places.googleapis.com/v1/places:searchText")!)
         req.httpMethod = "POST"
         req.timeoutInterval = 15
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(key, forHTTPHeaderField: "X-Goog-Api-Key")
-        req.setValue("places.displayName,places.formattedAddress,places.location", forHTTPHeaderField: "X-Goog-FieldMask")
+        req.setValue(fields, forHTTPHeaderField: "X-Goog-FieldMask")
         addBundleHeader(&req)
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
@@ -47,6 +65,7 @@ enum PlacesAPI {
                 var displayName: Name?
                 var formattedAddress: String?
                 var location: Loc?
+                var businessStatus: String?
             }
             var places: [Place]?
         }
@@ -63,7 +82,8 @@ enum PlacesAPI {
         }
         ApiUsage.record(.places)
         let places = (try JSONDecoder().decode(Response.self, from: data).places) ?? []
-        return places.prefix(8).compactMap { p -> PlaceResult? in
+        return places.prefix(limit).compactMap { p -> PlaceResult? in
+            if let status = p.businessStatus, status.hasPrefix("CLOSED") { return nil }
             guard let lat = p.location?.latitude, let lon = p.location?.longitude else { return nil }
             return PlaceResult(name: p.displayName?.text ?? p.formattedAddress ?? "Place",
                                address: p.formattedAddress ?? "",

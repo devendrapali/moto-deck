@@ -28,6 +28,8 @@ struct BackupFile: Codable {
     var contacts: [ContactDTO]?
     var savedPlaces: [PlaceDTO]?
     var headerImage: Data?
+    /// Picture of the dash's Greeting screen.
+    var greetingImage: Data?
     /// Selected UserDefaults values as a property list.
     var settings: Data?
     /// Google requests counted per month ("2026-12.routes": 52), and since when.
@@ -259,6 +261,7 @@ enum Backup {
         file.contacts = all(EmergencyContact.self, context).map(ContactDTO.init)
         file.savedPlaces = all(SavedPlace.self, context).map(PlaceDTO.init)
         file.headerImage = try? Data(contentsOf: FileStore.url("header.jpg"))
+        file.greetingImage = try? Data(contentsOf: FileStore.url(DashGreeting.imageFile))
         file.settings = settingsData()
         file.apiUsage = ApiUsage.allCounts
         file.apiUsageSince = ApiUsage.countingSince
@@ -342,6 +345,13 @@ enum Backup {
             UserDefaults.standard.set(headerVersion + 1, forKey: "headerVersion")
         }
         applySettings(file.settingValues, keys: parts.flatMap(\.settingKeys))
+        if parts.contains(.dashSettings) {
+            // Backups from before the Greeting screen leave its picture alone.
+            if file.settingValues[SettingsKey.dashGreetingCrop] != nil {
+                FileStore.save(file.greetingImage, as: DashGreeting.imageFile)
+            }
+            NotificationCenter.default.post(name: .dashSettingsRestored, object: nil)
+        }
         if parts.contains(.usage) { ApiUsage.merge(file.apiUsage ?? [:], since: file.apiUsageSince) }
         AutoBackup.scheduleReminder()
     }

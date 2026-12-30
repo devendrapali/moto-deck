@@ -187,7 +187,7 @@ struct LiveRideView: View {
             Spacer()
             if dash.isActive {
                 Picker("Screen", selection: $dash.screen) {
-                    ForEach(DashScreen.allCases) { s in Image(systemName: s.symbol).tag(s) }
+                    ForEach(dash.screens) { s in Image(systemName: s.symbol).tag(s) }
                 }
                 .pickerStyle(.menu)
                 Button("Disconnect") { dash.disconnect() }.font(.caption)
