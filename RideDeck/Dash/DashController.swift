@@ -10,9 +10,15 @@ final class DashController: ObservableObject {
     @Published private(set) var message: String?
     @Published private(set) var videoStatus = "Idle"
     @Published private(set) var framesSent = 0
-    @Published var screen: DashScreen = .navigation {
-        didSet { mutate { $0.screen = screen } }
+    /// Starts on the screen the rider picked last (Map the first time).
+    /// Picking one in the app or with the joystick is remembered.
+    @Published var screen: DashScreen = AppSettings.dashScreen {
+        didSet {
+            mutate { $0.screen = screen }
+            if !switchingForNavigation && !Demo.isActive { AppSettings.dashScreen = screen }
+        }
     }
+    private var switchingForNavigation = false
     @Published var showGrid = false {
         didSet { mutate { $0.showGrid = showGrid } }
     }
@@ -75,6 +81,7 @@ final class DashController: ObservableObject {
     private var lostAlertSent = false
 
     init() {
+        frameData.screen = screen       // didSet doesn't run for the first value
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.videoQueue.async { self?.restartEncoderIfNeeded(force: true) }
@@ -694,6 +701,14 @@ final class DashController: ObservableObject {
         data.showTraffic = AppSettings.dashTraffic
         data.captionPlace = AppSettings.dashCaptionPlace
         return renderer.makeImage(data)
+    }
+
+    /// Starting navigation shows the map, without changing the rider's own
+    /// remembered screen.
+    func showMapForNavigation() {
+        switchingForNavigation = true
+        screen = .routeSketch
+        switchingForNavigation = false
     }
 
     // MARK: Handlebar joystick

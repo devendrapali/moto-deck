@@ -57,7 +57,8 @@ enum BackupPart: String, CaseIterable, Identifiable {
                     SettingsKey.dashMapTiles, SettingsKey.dashMapTheme, SettingsKey.dashTraffic, SettingsKey.mapKeepDays,
                     SettingsKey.leftHandTraffic,
                     SettingsKey.dashLostAlert, SettingsKey.lowRangeKm,
-                    SettingsKey.dashStatsBig, SettingsKey.dashStatsSmall, SettingsKey.dashCaptionPlace]
+                    SettingsKey.dashStatsBig, SettingsKey.dashStatsSmall, SettingsKey.dashCaptionPlace,
+                    SettingsKey.dashScreen]
         default: return []
         }
     }
@@ -139,6 +140,7 @@ enum SettingDefaults {
             SettingsKey.dashStatsBig: DashStat.defaultBig.rawValue,
             SettingsKey.dashStatsSmall: DashStat.defaultSmall.map(\.rawValue).joined(separator: ","),
             SettingsKey.dashCaptionPlace: CaptionPlace.bottomRight.rawValue,
+            SettingsKey.dashScreen: DashScreen.routeSketch.rawValue,
         ]
     }
 }

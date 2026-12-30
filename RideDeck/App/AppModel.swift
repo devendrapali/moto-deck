@@ -102,7 +102,7 @@ final class AppModel: ObservableObject {
         if navigate && !cleanStops.isEmpty {
             do {
                 try await nav.start(stops: cleanStops, names: cleanNames, preplanned: preplanned, offline: offline)
-                dash.screen = .routeSketch
+                dash.showMapForNavigation()
             } catch {
                 startError = error.localizedDescription
             }
@@ -121,7 +121,7 @@ final class AppModel: ObservableObject {
         activeQueries = pairs.map(\.0)
         do {
             try await nav.start(stops: activeQueries, names: activeStops, preplanned: preplanned)
-            dash.screen = .routeSketch
+            dash.showMapForNavigation()
         } catch {
             startError = error.localizedDescription
         }
