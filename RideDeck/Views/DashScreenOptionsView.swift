@@ -16,21 +16,19 @@ struct DashScreenOptionsView: View {
     /// Name of the options page; nil when the screen has nothing to set.
     static func title(for screen: DashScreen) -> String? {
         switch screen {
-        case .navigation: return nil
+        case .navigation, .greeting: return nil   // the greeting has its own row on the Dash page
         case .routeSketch: return "Map options"
         case .stats: return "Ride stats options"
         case .images: return "My images options"
-        case .greeting: return "Greeting options"
         }
     }
 
     var body: some View {
         switch screen {
-        case .navigation: EmptyView()
+        case .navigation, .greeting: EmptyView()
         case .routeSketch: DashMapSettingsView()
         case .stats: DashStatsSettingsView()
         case .images: DashImagesSettingsView()
-        case .greeting: DashGreetingSettingsView()
         }
     }
 }
@@ -73,7 +71,7 @@ struct DashMapSettingsView: View {
                 Toggle("Nearest fuel station when low", isOn: $nearestFuel)
             } footer: {
                 Text((lowRangeKm == 0 ? "Your low fuel range alert is off, so this never shows. Set it under Connection settings on the Himalayan dash page. " : "Shows only when the dash's fuel range is \(lowRangeKm) km or less (your low fuel range alert). ")
-                     + "The distance is a straight line, so the road can be longer, and Google may not know every station or whether it has fuel. Needs mobile data; it uses a few place searches from Google's free allowance.")
+                     + "The arrow points to the station as seen from your bike: up is ahead, down is behind. The distance is a straight line, so the road can be longer, and Google may not know every station or whether it has fuel. Needs mobile data; it uses a few place searches from Google's free allowance.")
             }
             Section {
                 if !tileCacheText.isEmpty {

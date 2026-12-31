@@ -19,6 +19,7 @@ struct DashView: View {
     private let previewTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     /// The preview only refreshes while this page is on screen: refreshing it
     /// under a pushed page made that page's menus jump (2026-12-28).
+    @AppStorage(SettingsKey.dashGreetingOnConnect) private var greetingOnConnect = true
     @State private var onScreen = false
 
     var body: some View {
@@ -124,6 +125,15 @@ struct DashView: View {
                     Label("Screens on / off", systemImage: "switch.2")
                     Spacer()
                     Text("\(dash.screens.count) of \(DashScreen.allCases.count) on").foregroundStyle(.secondary)
+                }
+            }
+            NavigationLink {
+                DashGreetingSettingsView()
+            } label: {
+                HStack {
+                    Label("Greeting on connect", systemImage: "hand.wave")
+                    Spacer()
+                    Text(greetingOnConnect ? "On" : "Off").foregroundStyle(.secondary)
                 }
             }
             if dash.screen == .images, let shown = dash.shownImage, shown.count > 1 {

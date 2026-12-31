@@ -18,6 +18,12 @@ struct DashGreetingSettingsView: View {
     var body: some View {
         List {
             Section {
+                Toggle("Show when the dash connects", isOn: $onConnect)
+            } footer: {
+                Text("Shows for \(Int(DashGreeting.connectSeconds)) seconds after you connect, then the dash goes to the screen you picked. It isn't one of the joystick's screens, and it doesn't show when the dash reconnects by itself or when you're already riding.")
+            }
+
+            Section {
                 Image(uiImage: dash.previewGreeting())
                     .resizable()
                     .aspectRatio(526.0 / 300.0, contentMode: .fit)
@@ -69,14 +75,8 @@ struct DashGreetingSettingsView: View {
             } footer: {
                 Text("The overlay is a layer of colour between the picture and the text.")
             }
-
-            Section {
-                Toggle("Show when the dash connects", isOn: $onConnect)
-            } footer: {
-                Text("Shows the greeting for \(Int(DashGreeting.connectSeconds)) seconds after connecting, then the screen you picked. It doesn't show when the dash reconnects by itself or when you're already riding.")
-            }
         }
-        .navigationTitle("Greeting options")
+        .navigationTitle("Greeting")
         .sheet(isPresented: $adjusting) {
             DashImageCropView(imageData: try? Data(contentsOf: FileStore.url(DashGreeting.imageFile)),
                               crop: DashImageCrop(text: crop), frame: { [dash] picture in

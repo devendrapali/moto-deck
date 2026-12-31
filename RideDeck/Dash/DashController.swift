@@ -732,7 +732,7 @@ final class DashController: ObservableObject {
         objectWillChange.send()
     }
 
-    /// The Greeting screen with the current settings, for its options page.
+    /// The greeting with the current settings, for its options page.
     func previewGreeting() -> UIImage {
         var data = DashFrameData()
         data.screen = .greeting
@@ -752,8 +752,7 @@ final class DashController: ObservableObject {
     private func greetIfWanted() {
         guard !greeted else { return }
         greeted = true
-        guard AppSettings.dashGreetingOnConnect, screens.contains(.greeting), screen != .greeting,
-              currentSpeedKmh() < 8 else { return }
+        guard AppSettings.dashGreetingOnConnect, currentSpeedKmh() < 8 else { return }
         let greeting = DashGreeting.current(image: greetingImage, bikeName: bikeName)
         mutate {
             $0.greeting = greeting
@@ -782,7 +781,6 @@ final class DashController: ObservableObject {
     private func screensChanged() {
         screens = AppSettings.dashScreensOn
         if !screens.contains(screen) { screen = AppSettings.fallbackScreen }
-        if !screens.contains(.greeting) { mutate { $0.briefScreen = nil } }
     }
 
     func previewImage() -> UIImage {

@@ -9,7 +9,9 @@ enum DashScreen: Int, CaseIterable, Identifiable {
     /// The order in the app's screen pickers and on the bike (joystick
     /// right = next, left = previous, wrapping round).
     /// Screens the rider switched off are left out: see `AppSettings.dashScreensOn`.
-    static let allCases: [DashScreen] = [.greeting, .routeSketch, .images, .stats, .navigation]
+    /// The greeting isn't one of them: it only shows for a few seconds after
+    /// connecting (`DashFrameData.briefScreen`).
+    static let allCases: [DashScreen] = [.routeSketch, .images, .stats, .navigation]
 
     var title: String {
         switch self {
@@ -539,7 +541,11 @@ final class DashRenderer {
         if let fuel = d.fuelStation {
             let bottom: CGFloat = altitude != nil ? altitudeBox.minY - Self.boxGap
                 : (arrive != nil ? arriveBox.minY - Self.boxGap : Self.boxBottom)
-            drawFuelBox(fuel, rangeKm: d.fuelRangeKm, bottom: bottom, right: altitudeBox.maxX, accent: d.accent, ctx: ctx)
+            // Relative to the map, so the arrow and the map always agree.
+            // Right at the station the direction means nothing.
+            let direction: Double? = fuel.meters < 30 ? nil : Geo.bearing(from: here, to: fuel.coordinate) - view.heading
+            drawFuelBox(fuel, direction: direction, rangeKm: d.fuelRangeKm, bottom: bottom, right: altitudeBox.maxX,
+                        accent: d.accent, ctx: ctx)
         }
 
         // 6. Google attribution (required – keep it visible), bottom, between
@@ -653,7 +659,8 @@ final class DashRenderer {
         drawSymbol("fuelpump.fill", in: circle.insetBy(dx: 6, dy: 6), color: .black)
     }
 
-    private func drawFuelBox(_ fuel: FuelFinder.Nearest, rangeKm: Int?, bottom: CGFloat, right: CGFloat,
+    /// `direction` in degrees: 0 = ahead (up), 90 = right, 180 = behind.
+    private func drawFuelBox(_ fuel: FuelFinder.Nearest, direction: Double?, rangeKm: Int?, bottom: CGFloat, right: CGFloat,
                              accent: UIColor, ctx: CGContext) {
         let height: CGFloat = rangeKm == nil ? 28 : 46
         let box = CGRect(x: right - Self.boxWidth, y: bottom - height, width: Self.boxWidth, height: height)
@@ -663,12 +670,36 @@ final class DashRenderer {
         ctx.fill(CGRect(x: box.minX, y: box.minY, width: 3, height: box.height))
         ctx.restoreGState()
         drawSymbol("fuelpump.fill", in: CGRect(x: box.minX + 9, y: box.minY + 6, width: 18, height: 18), color: accent)
-        text(Fmt.distance(fuel.meters), at: CGPoint(x: box.maxX - 6, y: box.minY + 4), size: 17,
-             color: accent, align: .right, width: 88)
-        if let rangeKm {
-            text("Range \(rangeKm) km", at: CGPoint(x: box.maxX - 6, y: box.minY + 26), size: 12,
-                 weight: .semibold, color: .lightGray, align: .right, width: 110)
+        // Both lines start at the same point next to the pump; the arrow has
+        // its own place at the right edge (owner's choice, 2026-12-31).
+        let textX: CGFloat = box.minX + 33
+        let distance = Fmt.distance(fuel.meters)
+        text(distance, at: CGPoint(x: textX, y: box.minY + 4), size: fitted(distance, size: 17, width: 68),
+             color: accent, width: 70)
+        if let direction {
+            drawDirectionArrow(at: CGPoint(x: box.maxX - 13, y: box.minY + 15), degrees: direction,
+                               color: UIColor(red: 1, green: 0.87, blue: 0.1, alpha: 1), ctx: ctx)
         }
+        if let rangeKm {
+            text("Range \(rangeKm) km", at: CGPoint(x: textX, y: box.minY + 26), size: 12,
+                 weight: .semibold, color: .lightGray, width: 88)
+        }
+    }
+
+    /// Small arrowhead pointing up at 0 degrees, turning clockwise.
+    private func drawDirectionArrow(at center: CGPoint, degrees: Double, color: UIColor, ctx: CGContext) {
+        ctx.saveGState()
+        ctx.translateBy(x: center.x, y: center.y)
+        ctx.rotate(by: CGFloat(degrees) * .pi / 180)
+        ctx.beginPath()
+        ctx.move(to: CGPoint(x: 0, y: -8))
+        ctx.addLine(to: CGPoint(x: 6.5, y: 7))
+        ctx.addLine(to: CGPoint(x: 0, y: 3.5))
+        ctx.addLine(to: CGPoint(x: -6.5, y: 7))
+        ctx.closePath()
+        ctx.setFillColor(color.cgColor)
+        ctx.fillPath()
+        ctx.restoreGState()
     }
 
     private func drawSymbol(_ name: String, in box: CGRect, color: UIColor) {

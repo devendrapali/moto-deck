@@ -303,6 +303,13 @@ enum Geo {
             .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
     }
 
+    /// Compass direction from `a` to `b` in degrees: 0 = north, 90 = east.
+    static func bearing(from a: CLLocationCoordinate2D, to b: CLLocationCoordinate2D) -> Double {
+        let p = project(b, origin: a)
+        let degrees: Double = atan2(p.x, p.y) * 180 / .pi
+        return degrees < 0 ? degrees + 360 : degrees
+    }
+
     struct XY {
         var x: Double
         var y: Double
