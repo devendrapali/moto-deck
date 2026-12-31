@@ -17,6 +17,7 @@ struct DashTestsView: View {
             clockSection
             gridSection
             iconCheckSection
+            goldBarSection
             logsSection
         }
         .navigationTitle("Tests & logs")
@@ -158,7 +159,42 @@ struct DashTestsView: View {
         }
     }
 
-    // MARK: 5. Logs
+    // MARK: 5. Gold bar
+
+    private var goldBarSection: some View {
+        Section {
+            TestInfo(
+                what: "After you move the joystick, the dash writes \"ZOOM\" where the battery, clock and temperature were. This tries ways to keep them. Use it only while parked.",
+                steps: [
+                    "On the bike, press Back and open Navigation again, so the battery, clock and temperature show.",
+                    "Pick a choice below.",
+                    "Move the joystick right, wait 3 seconds, then left. Look at the gold bar, and check that each press moves one screen.",
+                    "Do the same for the next choice, then go back to Normal.",
+                    "Something looks odd? Pick Normal, then disconnect and connect again.",
+                ],
+                needsDash: true)
+            ForEach(GoldBarTest.allCases) { item in
+                Button { dash.goldBarTest = item } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.title).foregroundStyle(Color.primary)
+                            Text(item.detail).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if dash.goldBarTest == item {
+                            Image(systemName: "checkmark").foregroundStyle(.tint)
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("5. Gold bar after joystick")
+        } footer: {
+            Text("Goes back to Normal by itself when the app restarts.")
+        }
+    }
+
+    // MARK: 6. Logs
 
     private var logsSection: some View {
         Section {
@@ -168,7 +204,7 @@ struct DashTestsView: View {
                 needsDash: false)
             NavigationLink("Connection log") { DashLogView() }
         } header: {
-            Text("5. Connection logs")
+            Text("6. Connection logs")
         }
     }
 

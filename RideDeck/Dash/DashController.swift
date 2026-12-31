@@ -30,6 +30,14 @@ final class DashController: ObservableObject {
     }
     /// Turn-icon test: the maneuver code being sent instead of the real one.
     @Published private(set) var iconTestCode: Int?
+    /// Test only, never saved: `normal` again after every app start.
+    @Published var goldBarTest = GoldBarTest.normal {
+        didSet {
+            guard goldBarTest != oldValue else { return }
+            link?.goldBarTest = goldBarTest
+            log.add("Gold bar test: \(goldBarTest.title)")
+        }
+    }
     /// Set while "Check chosen icons" runs: what the current code should show.
     @Published private(set) var iconTestName: String?
     @Published private(set) var reconnecting = false
@@ -195,6 +203,7 @@ final class DashController: ObservableObject {
         link?.stop()
         link = nil
         let newLink = DashLink(config: config)
+        newLink.goldBarTest = goldBarTest
         newLink.navProvider = { [weak self] in
             guard let self else { return DashNav() }
             self.lock.lock(); defer { self.lock.unlock() }

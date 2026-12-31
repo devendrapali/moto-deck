@@ -50,6 +50,10 @@ final class DashLink {
     private var useBroadcast: Bool
     private var _running = false
     private var projectionStarted = false
+    // Gold bar test (see GoldBarTest). The last two are only used on `queue`.
+    private var _goldBarTest = GoldBarTest.normal
+    private var projectionPaused = false
+    private var reopenGeneration = 0
     // Link health: the dash talks to us several times a second while it's on.
     private var lastReceive = Date.distantPast
     private var receivedAny = false
@@ -62,6 +66,11 @@ final class DashLink {
     private var running: Bool {
         get { lock.lock(); defer { lock.unlock() }; return _running }
         set { lock.lock(); _running = newValue; lock.unlock() }
+    }
+
+    var goldBarTest: GoldBarTest {
+        get { lock.lock(); defer { lock.unlock() }; return _goldBarTest }
+        set { lock.lock(); _goldBarTest = newValue; lock.unlock() }
     }
 
     // auth
@@ -236,7 +245,8 @@ final class DashLink {
         sendHex(K1G.projectionFrame)
         projectionStarted = true
         startTimer(interval: 1.0 / Double(max(1, config.frameRate))) { [weak self] in
-            self?.sendHex(K1G.projectionFrame)
+            guard let self, !self.projectionPaused else { return }
+            self.sendHex(K1G.projectionFrame)
         }
 
         sendHex(K1G.startNav)
@@ -249,6 +259,45 @@ final class DashLink {
         send(liveCard(projectionOn: true))
         startTimer(interval: 1.0) { [weak self] in
             guard let self else { return }
+            self.send(self.liveCard(projectionOn: !self.projectionPaused))
+        }
+    }
+
+    // MARK: Gold bar test
+
+    /// What the test does after a left/right press was handled.
+    private func runGoldBarTest(_ test: GoldBarTest) {
+        switch test {
+        case .normal, .noAnswer:
+            break
+        case .startAgain:
+            queue.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self, self.running, self.projectionStarted else { return }
+                self.sendHex(K1G.startNav)
+            }
+        case .reopen:
+            queue.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.closeAndReopen() }
+        }
+    }
+
+    /// The goodbye packets, a short pause, then the same start as on connect.
+    /// On `queue`. Of several quick presses only the last one reopens.
+    private func closeAndReopen() {
+        guard running, projectionStarted else { return }
+        reopenGeneration += 1
+        let generation = reopenGeneration
+        projectionPaused = true
+        sendHex(K1G.projectionStop)
+        sendHex(K1G.projectionOff)
+        queue.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            guard let self, generation == self.reopenGeneration else { return }
+            self.projectionPaused = false
+            guard self.running else { return }
+            self.sendHex(K1G.navContext)
+            self.sendHex(K1G.emptyLists)
+            self.send(self.liveCard(projectionOn: false))
+            self.sendHex(K1G.projectionFrame)
+            self.sendHex(K1G.startNav)
             self.send(self.liveCard(projectionOn: true))
         }
     }
@@ -274,7 +323,7 @@ final class DashLink {
         queue.async { [weak self] in
             guard let self, self.running, self.projectionStarted else { return }
             self.sendNavInfo()
-            self.send(self.liveCard(projectionOn: true))
+            self.send(self.liveCard(projectionOn: !self.projectionPaused))
         }
     }
 
@@ -448,10 +497,14 @@ final class DashLink {
         if hex.hasPrefix("09000001") && hex.count >= 10 {
             let byteHex = String(hex.dropFirst(8).prefix(2))
             if let value = UInt8(byteHex, radix: 16) {
-                send(K1G.buttonAck(value))
-                if let button = DashButton(rawValue: value) {
-                    log.add("Joystick: \(button)")
+                let button = DashButton(rawValue: value)
+                // Anything but left/right is always answered as usual.
+                let test: GoldBarTest = button == .left || button == .right ? goldBarTest : .normal
+                if test != .noAnswer { send(K1G.buttonAck(value)) }
+                if let button {
+                    log.add("Joystick: \(button)" + (test == .normal ? "" : " (gold bar test: \(test.title))"))
                     onButton?(button)
+                    runGoldBarTest(test)
                     return
                 }
             }
